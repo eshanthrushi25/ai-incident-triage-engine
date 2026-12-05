@@ -180,8 +180,8 @@ def create_app(
     # Added last runs first: security headers wrap everything, including 413s.
     application.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=BODY_LIMITS)
     application.add_middleware(SecurityHeadersMiddleware)
-    # Starlette types every handler as taking Exception; this one only ever gets RequestValidationError.
-    application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+    # The decorator form accepts a handler typed for RequestValidationError; add_exception_handler wants Exception.
+    application.exception_handler(RequestValidationError)(validation_error_handler)
     application.add_exception_handler(Exception, internal_error_handler)
 
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

@@ -63,7 +63,7 @@ def build_request_body(
     }
 
 
-def parse_response(payload: Any, model: Type[Answer] = AISuggestion) -> Answer:  # type: ignore[assignment]
+def parse_response(payload: Any, model: Type[Answer]) -> Answer:
     """Pull the JSON answer out of a generateContent response and validate it against `model`."""
     try:
         parts = payload["candidates"][0]["content"]["parts"]
