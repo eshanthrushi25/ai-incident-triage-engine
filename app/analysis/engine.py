@@ -24,7 +24,7 @@ give the same report.
 
 import hashlib
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
+from typing import Any, Dict, List, Literal, Optional, Protocol, Sequence, Tuple
 
 from app.ai import AIAnalysis, AIUnavailable, analysis_schema, build_rca_prompt
 from app.analysis.models import (
@@ -63,6 +63,9 @@ MAX_PROMPT_TRACE_LINES = 8
 TOP_RUNBOOKS = 3
 MANY_ERRORS = 25
 MAX_EVIDENCE = 6
+
+# Who picked the checklist steps: the AI (grounded) or the rules (top runbook, in order).
+ChosenBy = Literal["ai", "rules"]
 
 NOTHING_FOUND = "No errors, warnings or change events were found after noise filtering."
 NO_ANOMALIES_AI = "Nothing to analyse after noise filtering: no AI call was made."
@@ -223,7 +226,7 @@ def rules_confidence(root: Optional[Anomaly], retrieved: Sequence[Retrieved]) ->
     return round(min(score, 0.9), 2)
 
 
-def checklist(steps: Sequence[GroundedStep], chosen_by: str) -> List[ChecklistItem]:
+def checklist(steps: Sequence[GroundedStep], chosen_by: ChosenBy) -> List[ChecklistItem]:
     """Numbered checklist items with full citations."""
     return [
         ChecklistItem(
@@ -238,7 +241,7 @@ def checklist(steps: Sequence[GroundedStep], chosen_by: str) -> List[ChecklistIt
                 step=item.step.number,
             ),
             note=item.note,
-            chosen_by=chosen_by,  # type: ignore[arg-type]
+            chosen_by=chosen_by,
         )
         for index, item in enumerate(steps, start=1)
     ]
@@ -349,7 +352,7 @@ class Draft:
     root_id: Optional[str]
     evidence_ids: List[str]
     steps: List[GroundedStep]
-    chosen_by: str = "rules"
+    chosen_by: ChosenBy = "rules"
     confidence: float = 0.0
     source: TriageSource = TriageSource.RULES
 

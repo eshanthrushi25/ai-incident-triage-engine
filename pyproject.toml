@@ -30,3 +30,9 @@ max-args = 6
 # Tests use assert, fake secrets and literal expected values on purpose,
 # and test names already say what each test checks.
 "tests/*" = ["S101", "S105", "S106", "PLR2004", "D1"]
+
+[tool.mypy]
+# Strict type-check of the app (tests are plain pytest functions). Run: mypy
+python_version = "3.9"
+files = ["app"]
+strict = true

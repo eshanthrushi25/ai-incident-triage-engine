@@ -59,7 +59,7 @@ class RunbookRetriever:
         self.library = library
         self.k1 = k1
         self.b = b
-        self._docs: List[Tuple[Runbook, Counter]] = []
+        self._docs: List[Tuple[Runbook, Counter[str]]] = []
         for runbook in library:
             heading = " ".join([runbook.title, *runbook.keywords])
             body = " ".join([runbook.summary, *(_BACKTICKS.sub(" ", s.text) for s in runbook.steps)])
@@ -67,7 +67,7 @@ class RunbookRetriever:
             self._docs.append((runbook, Counter(terms)))
         self._lengths = [sum(counts.values()) for _, counts in self._docs]
         self._average = sum(self._lengths) / max(len(self._lengths), 1)
-        frequency: Counter = Counter()
+        frequency: Counter[str] = Counter()
         for _, counts in self._docs:
             frequency.update(counts.keys())
         total = len(self._docs)
@@ -75,7 +75,7 @@ class RunbookRetriever:
             term: math.log(1 + (total - n + 0.5) / (n + 0.5)) for term, n in frequency.items()
         }
 
-    def _score(self, terms: Sequence[str], counts: Counter, length: int) -> Tuple[float, Tuple[str, ...]]:
+    def _score(self, terms: Sequence[str], counts: Counter[str], length: int) -> Tuple[float, Tuple[str, ...]]:
         score = 0.0
         matched: List[str] = []
         norm = self.k1 * (1 - self.b + self.b * length / self._average)

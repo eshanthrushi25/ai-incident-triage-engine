@@ -31,5 +31,9 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: Type check
+        # Only on 3.9: newer FastAPI and Starlette (3.11+) change their type hints between releases.
+        if: matrix.python-version == '3.9'
+        run: mypy
       - name: Test
         run: pytest

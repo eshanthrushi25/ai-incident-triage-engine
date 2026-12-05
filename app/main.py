@@ -17,7 +17,7 @@ rate limit reads the client IP the proxy appended to X-Forwarded-For, never one 
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi import Path as PathParam
@@ -49,7 +49,7 @@ from app.web import (
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 TOO_MANY = "Too many requests. Try again later."
 NOT_FOUND = "Runbook not found."
-LIMITED = {
+LIMITED: Dict[Union[int, str], Dict[str, Any]] = {
     413: {"description": "Request body is too large."},
     422: {"description": "The request failed validation. The submitted values are not echoed."},
     429: {"description": "Too many requests. See the Retry-After header."},
@@ -66,7 +66,7 @@ def index() -> FileResponse:
 
 @router.get("/health")
 @router.head("/health", include_in_schema=False)
-def health() -> dict:
+def health() -> Dict[str, Any]:
     """Liveness check. Reports whether AI enrichment is configured, never the key itself."""
     return {
         "status": "ok",
@@ -86,7 +86,7 @@ def client_ip(request: Request) -> str:
     further left were written by the caller and can be forged, so they are never used: a fake
     X-Forwarded-For header cannot buy a fresh rate-limit allowance.
     """
-    hops = request.app.state.trusted_proxy_hops
+    hops: int = request.app.state.trusted_proxy_hops
     if hops:
         header = ",".join(request.headers.getlist("x-forwarded-for"))
         hosts = [part.strip() for part in header.split(",") if part.strip()]
@@ -180,7 +180,8 @@ def create_app(
     # Added last runs first: security headers wrap everything, including 413s.
     application.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=BODY_LIMITS)
     application.add_middleware(SecurityHeadersMiddleware)
-    application.add_exception_handler(RequestValidationError, validation_error_handler)
+    # Starlette types every handler as taking Exception; this one only ever gets RequestValidationError.
+    application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
     application.add_exception_handler(Exception, internal_error_handler)
 
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

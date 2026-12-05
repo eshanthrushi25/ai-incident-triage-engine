@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models import Category, Environment, LogLevel, Severity, TriageSource
 
-SCHEMA_VERSION = "incident-analysis/v1"
+SCHEMA_VERSION: Literal["incident-analysis/v1"] = "incident-analysis/v1"
 MAX_LOG_CHARS = 200_000
 MIN_LOG_CHARS = 20
 

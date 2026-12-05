@@ -5,6 +5,7 @@ redaction, and the system instruction says to treat it as data only.
 """
 
 import json
+from typing import Any, Dict
 
 from app.models import IncidentReport, TriageResult
 
@@ -26,7 +27,7 @@ SYSTEM_INSTRUCTION = (
 )
 
 
-def encode_untrusted(data: dict) -> str:
+def encode_untrusted(data: Dict[str, Any]) -> str:
     """JSON-encode untrusted fields so they cannot fake the end of the data block.
 
     `<` and `>` become JSON escapes (still valid JSON, nothing lost), so the
