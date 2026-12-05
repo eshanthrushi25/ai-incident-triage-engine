@@ -242,65 +242,20 @@ def assess_severity(
     before the staging cap and the security floor, so both still have the
     last word.
     """
-    reasons: List[str] = []
-    level = Severity.SEV4.level
-
-    def at_least(floor: Severity, why: str) -> None:
-        nonlocal level
-        level = min(level, floor.level)
-        reasons.append(why)
-
-    for floor, why in extra_floors:
-        at_least(floor, why)
-
-    if signals.degradation and not signals.outage:
-        at_least(Severity.SEV3, "Signs of degraded service ({}): at least SEV3.".format(_quote(signals.degradation)))
-    if signals.outage:
-        at_least(Severity.SEV2, "Outage words found ({}): at least SEV2.".format(_quote(signals.outage)))
-        if signals.widespread:
-            at_least(Severity.SEV1, "The outage looks widespread ({}): SEV1.".format(_quote(signals.widespread)))
-    if signals.data_loss:
-        at_least(
-            Severity.SEV1,
-            "Possible data loss ({}): SEV1, because lost data may not be recoverable.".format(
-                _quote(signals.data_loss)
-            ),
-        )
-    if report.users_affected is not None:
-        for minimum, floor in USER_THRESHOLDS:
-            if report.users_affected >= minimum:
-                at_least(
-                    floor,
-                    "{:,} users affected ({:,} or more): at least {}.".format(
-                        report.users_affected, minimum, floor.value
-                    ),
-                )
-                break
+    floors = [*extra_floors, *_impact_floors(report, signals)]
+    reasons = [why for _, why in floors]
+    level = min([Severity.SEV4.level] + [floor.level for floor, _ in floors])
     if level == Severity.SEV4.level:
         reasons.append("No outage, slowdown, data-loss or user-count signals found: SEV4 (low).")
 
-    if tier == catalog.TIER_1 and level in (2, 3):
-        reasons.append(
-            "Impact on a tier 1 (business-critical) service: raised one level, SEV{} to SEV{}.".format(level, level - 1)
-        )
-        level -= 1
-
-    if ai_severity is not None and ai_severity.level < level:
-        reasons.append("The AI judged this more severe: raised from SEV{} to {}.".format(level, ai_severity.value))
-        level = ai_severity.level
-
-    if report.environment is not Environment.PRODUCTION:
-        env = report.environment.value
-        if security_phrases:
-            reasons.append("Environment is {}, but security issues are not capped there.".format(env))
-        elif level < 3:
-            reasons.append(
-                "Environment is {}, so real customers are not affected: capped at SEV3 (was SEV{}).".format(env, level)
-            )
-            level = 3
+    level, tier_reason = _raise_for_tier(level, tier)
+    level, ai_reason = _raise_for_ai(level, ai_severity)
+    level, environment_reason = _cap_for_environment(level, report.environment, bool(security_phrases))
+    reasons.extend(why for why in (tier_reason, ai_reason, environment_reason) if why)
 
     if security_phrases:
-        at_least(Severity.SEV2, "Security incident: at least SEV2, in any environment.")
+        level = min(level, Severity.SEV2.level)
+        reasons.append("Security incident: at least SEV2, in any environment.")
 
     if ai_severity is not None and ai_severity.level > level:
         reasons.append(
@@ -309,6 +264,82 @@ def assess_severity(
         )
 
     return Severity.from_level(level), reasons
+
+
+def _impact_floors(report: IncidentReport, signals: Signals) -> List[Tuple[Severity, str]]:
+    """Severity minimums from impact words and the user count, each with its reason."""
+    floors: List[Tuple[Severity, str]] = []
+    if signals.degradation and not signals.outage:
+        floors.append(
+            (Severity.SEV3, "Signs of degraded service ({}): at least SEV3.".format(_quote(signals.degradation)))
+        )
+    if signals.outage:
+        floors.append((Severity.SEV2, "Outage words found ({}): at least SEV2.".format(_quote(signals.outage))))
+        if signals.widespread:
+            floors.append(
+                (Severity.SEV1, "The outage looks widespread ({}): SEV1.".format(_quote(signals.widespread)))
+            )
+    if signals.data_loss:
+        floors.append(
+            (
+                Severity.SEV1,
+                "Possible data loss ({}): SEV1, because lost data may not be recoverable.".format(
+                    _quote(signals.data_loss)
+                ),
+            )
+        )
+    user_floor = _user_count_floor(report.users_affected)
+    if user_floor is not None:
+        floors.append(user_floor)
+    return floors
+
+
+def _user_count_floor(users_affected: Optional[int]) -> Optional[Tuple[Severity, str]]:
+    """The severity minimum for the number of users affected, or None below every threshold."""
+    if users_affected is None:
+        return None
+    for minimum, floor in USER_THRESHOLDS:
+        if users_affected >= minimum:
+            return floor, "{:,} users affected ({:,} or more): at least {}.".format(
+                users_affected, minimum, floor.value
+            )
+    return None
+
+
+def _raise_for_tier(level: int, tier: int) -> Tuple[int, Optional[str]]:
+    """A tier 1 (business-critical) service raises SEV2 and SEV3 by one level."""
+    if tier == catalog.TIER_1 and level in (Severity.SEV2.level, Severity.SEV3.level):
+        return level - 1, "Impact on a tier 1 (business-critical) service: raised one level, SEV{} to SEV{}.".format(
+            level, level - 1
+        )
+    return level, None
+
+
+def _raise_for_ai(level: int, ai_severity: Optional[Severity]) -> Tuple[int, Optional[str]]:
+    """An AI suggestion may raise the level, never lower it."""
+    if ai_severity is not None and ai_severity.level < level:
+        return ai_severity.level, "The AI judged this more severe: raised from SEV{} to {}.".format(
+            level, ai_severity.value
+        )
+    return level, None
+
+
+def _cap_for_environment(level: int, environment: Environment, is_security: bool) -> Tuple[int, Optional[str]]:
+    """Staging and development are capped at SEV3, because real customers are not affected.
+
+    Security issues are not capped: a leaked key in staging can still reach production.
+    """
+    if environment is Environment.PRODUCTION:
+        return level, None
+    if is_security:
+        return level, "Environment is {}, but security issues are not capped there.".format(environment.value)
+    if level < Severity.SEV3.level:
+        return Severity.SEV3.level, (
+            "Environment is {}, so real customers are not affected: capped at SEV3 (was SEV{}).".format(
+                environment.value, level
+            )
+        )
+    return level, None
 
 
 def decide_escalation(
