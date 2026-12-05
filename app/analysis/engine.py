@@ -23,6 +23,7 @@ give the same report.
 """
 
 import hashlib
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 
 from app.ai import AIAnalysis, AIUnavailable, analysis_schema, build_rca_prompt
@@ -64,6 +65,7 @@ MANY_ERRORS = 25
 
 NOTHING_FOUND = "No errors, warnings or change events were found after noise filtering."
 NO_ANOMALIES_AI = "Nothing to analyse after noise filtering: no AI call was made."
+AI_SUMMARY_USED = "AI root-cause summary used; every checklist step is checked against the runbooks."
 # What the rules see when nothing survived noise filtering. Worded without impact
 # words ('errors', 'failed'...), so clean logs cannot raise severity on their own.
 ROUTINE_TITLE = "Logs: only routine lines"
@@ -241,14 +243,36 @@ def checklist(steps: Sequence[GroundedStep], chosen_by: str) -> List[ChecklistIt
     ]
 
 
+@dataclass(frozen=True)
+class RedactedLogs:
+    """The anomalies as they may leave the process, and what the safety checks found in them."""
+
+    safe: Dict[str, LogAnomaly]
+    traces: Dict[str, Tuple[str, ...]]
+    kinds: Tuple[str, ...]
+    injection: InjectionCheck
+
+
+def redact_all(digest: LogDigest) -> RedactedLogs:
+    """Redact every anomaly, then check the text the AI would see for prompt injection."""
+    redacted = [redact_anomaly(a) for a in digest.anomalies]
+    prompt_text = "\n".join(
+        part for model, trace, _ in redacted[:MAX_PROMPT_ANOMALIES] for part in (model.message, *trace)
+    )
+    return RedactedLogs(
+        safe={model.id: model for model, _, _ in redacted},
+        traces={model.id: trace for model, trace, _ in redacted},
+        kinds=merge_kinds(*(k for _, _, k in redacted)),
+        injection=detect_injection(prompt_text),
+    )
+
+
 def prompt_for(
     rules: TriageResult,
     root: Optional[Anomaly],
     digest: LogDigest,
-    safe: Dict[str, LogAnomaly],
-    traces: Dict[str, Tuple[str, ...]],
+    redacted: RedactedLogs,
     candidates: Dict[str, Any],
-    injection: InjectionCheck,
 ) -> str:
     """The structured prompt: verdict, redacted anomalies (fenced), citable runbook steps, task."""
     verdict = {
@@ -258,8 +282,8 @@ def prompt_for(
         "root_candidate": root.id if root else "none",
     }
     anomalies = []
-    for anomaly_id in list(safe)[:MAX_PROMPT_ANOMALIES]:
-        item = safe[anomaly_id]
+    for anomaly_id in list(redacted.safe)[:MAX_PROMPT_ANOMALIES]:
+        item = redacted.safe[anomaly_id]
         anomalies.append(
             {
                 "id": item.id,
@@ -270,7 +294,7 @@ def prompt_for(
                 "change_event": item.change,
                 "exception": item.exception,
                 "message": item.exception_text or item.message,
-                "trace": list(traces.get(anomaly_id, ())),
+                "trace": list(redacted.traces.get(anomaly_id, ())),
             }
         )
     digest_data = {
@@ -282,10 +306,138 @@ def prompt_for(
         {"step_id": step_id, "runbook": runbook.title, "text": step.text}
         for step_id, (step, runbook) in candidates.items()
     ]
-    return build_rca_prompt(verdict, digest_data, steps, injection.flagged)
+    return build_rca_prompt(verdict, digest_data, steps, redacted.injection.flagged)
+
+
+def runbook_matches(retrieved: Sequence[Retrieved]) -> List[RunbookMatch]:
+    """The runbooks consulted, best match first, as they appear in the report."""
+    return [
+        RunbookMatch(
+            runbook_id=hit.runbook.id,
+            title=hit.runbook.title,
+            path=hit.runbook.path,
+            score=hit.score,
+            matched_terms=list(hit.matched[:12]),
+        )
+        for hit in retrieved
+    ]
+
+
+def noise_report(digest: LogDigest) -> NoiseReport:
+    """How much of the input was noise, and what was left."""
+    return NoiseReport(
+        total_lines=digest.total_lines,
+        lines_ignored=digest.lines_ignored,
+        log_records=digest.records,
+        noise_records_dropped=digest.noise_dropped,
+        duplicates_collapsed=digest.duplicates_collapsed,
+        anomalies_found=len(digest.anomalies),
+        level_counts=digest.level_counts,
+    )
 
 
 # --- The pipeline ------------------------------------------------------------------
+
+
+@dataclass
+class Draft:
+    """The report as it is built: deterministic values first, then whatever the AI may change."""
+
+    rules: TriageResult
+    summary: str
+    root_id: Optional[str]
+    evidence_ids: List[str]
+    steps: List[GroundedStep]
+    chosen_by: str = "rules"
+    confidence: float = 0.0
+    source: TriageSource = TriageSource.RULES
+
+
+def ask_ai(
+    client: Optional[AnalysisClient],
+    rules: TriageResult,
+    root: Optional[Anomaly],
+    digest: LogDigest,
+    redacted: RedactedLogs,
+    candidates: Dict[str, Any],
+) -> Tuple[Optional[AIAnalysis], List[str]]:
+    """Call the AI when there is something to analyse: (its answer or None, reasons).
+
+    Any failure, expected or not, gives None and a plain reason, so the caller
+    always has the deterministic report to fall back on.
+    """
+    if not digest.anomalies:
+        return None, [NO_ANOMALIES_AI]
+    if client is None:
+        return None, [*safety_notes(redacted.kinds, redacted.injection, False), AI_OFF]
+    reasons = list(safety_notes(redacted.kinds, redacted.injection, True))
+    schema = analysis_schema(list(candidates) or ["none"], list(redacted.safe))
+    try:
+        return client.analyze(prompt_for(rules, root, digest, redacted, candidates), schema), reasons
+    except AIUnavailable as exc:
+        reasons.append(AI_FAILED.format(exc.reason))
+    except Exception:  # noqa: BLE001 - any AI bug must still return the deterministic report.
+        reasons.append(AI_FAILED.format(UNEXPECTED))
+    return None, reasons
+
+
+def apply_ai(
+    draft: Draft, ai: AIAnalysis, safe: Dict[str, LogAnomaly], candidates: Dict[str, Any], trusted: bool
+) -> List[str]:
+    """Take into the draft what the AI is allowed to change, and say what was kept or dropped.
+
+    The AI's root-cause summary is always used. Only when the logs held no
+    instruction-like text (`trusted`) may it also pick the root anomaly, the
+    evidence, the checklist steps (each must cite a retrieved runbook step) and
+    the confidence.
+    """
+    draft.source = TriageSource.AI_RULES
+    draft.summary = ai.root_cause
+    if not trusted:
+        return [
+            "The logs contain instruction-like text: only the AI's root-cause summary was kept; the checklist "
+            "and severity come from the rules and runbooks.",
+            AI_SUMMARY_USED,
+        ]
+    reasons: List[str] = []
+    if ai.root_cause_anomaly in safe and ai.root_cause_anomaly != draft.root_id:
+        reasons.append(
+            "The AI chose {} as the root cause (the rules' first guess was {}).".format(
+                ai.root_cause_anomaly, draft.root_id or "none"
+            )
+        )
+        draft.root_id = ai.root_cause_anomaly
+    valid_evidence = [item for item in ai.evidence if item in safe]
+    if valid_evidence:
+        draft.evidence_ids = ([draft.root_id] if draft.root_id else []) + valid_evidence
+    grounded, dropped = ground_steps([AIStepChoice(s.step_id, s.note) for s in ai.steps], candidates)
+    if dropped:
+        reasons.append("Dropped {} AI step(s) that did not cite a retrieved runbook step.".format(dropped))
+    if grounded:
+        draft.steps, draft.chosen_by = grounded, "ai"
+    else:
+        reasons.append("No AI step cited a retrieved runbook step: the checklist is the top runbook, in order.")
+    draft.confidence = ai.confidence
+    reasons.append(AI_SUMMARY_USED)
+    return reasons
+
+
+def root_cause_of(draft: Draft, digest: LogDigest, safe: Dict[str, LogAnomaly], change: Optional[Anomaly]) -> RootCause:
+    """The report's root-cause block for the draft's chosen root anomaly."""
+    root_model = safe.get(draft.root_id) if draft.root_id else None
+    root_source = next((a for a in digest.anomalies if a.id == draft.root_id), None)
+    return RootCause(
+        summary=draft.summary,
+        anomaly_id=draft.root_id,
+        exception=root_model.exception if root_model else None,
+        first_seen=root_model.first_seen if root_model else None,
+        preceding_change=(
+            "line {}: {}".format(change.first_line, safe[change.id].message)[:360] if change is not None else None
+        ),
+        symptoms=[a.id for a in symptoms_of(digest.anomalies, root_source)],
+        evidence=evidence_for(draft.evidence_ids, safe),
+        confidence=draft.confidence,
+    )
 
 
 def analyze_logs(
@@ -322,66 +474,26 @@ def analyze_logs(
         reasons += retrieval_notes
     candidates = candidate_steps(retrieved)
 
-    # 5. Safety.
-    redacted = [redact_anomaly(a) for a in digest.anomalies]
-    safe = {model.id: model for model, _, _ in redacted}
-    traces = {model.id: trace for model, trace, _ in redacted}
-    kinds = merge_kinds(*(k for _, _, k in redacted))
-    prompt_text = "\n".join(
-        part for model, trace, _ in redacted[:MAX_PROMPT_ANOMALIES] for part in (model.message, *trace)
+    # 5. Safety, then the deterministic defaults, used as they are without AI.
+    redacted = redact_all(digest)
+    draft = Draft(
+        rules=rules,
+        summary=rules_summary(root, symptoms, change),
+        root_id=root.id if root else None,
+        evidence_ids=[root.id] + [a.id for a in symptoms[:2]] if root else [],
+        steps=default_steps(retrieved),
+        confidence=rules_confidence(root, retrieved),
     )
-    injection = detect_injection(prompt_text)
 
-    # Deterministic defaults, used as they are without AI.
-    summary = rules_summary(root, symptoms, change)
-    root_id = root.id if root else None
-    evidence_ids = [root.id] + [a.id for a in symptoms[:2]] if root else []
-    steps: List[GroundedStep] = default_steps(retrieved)
-    chosen_by = "rules"
-    confidence = rules_confidence(root, retrieved)
-    source = TriageSource.RULES
-
-    # 6-7. Generation and grounding.
+    # 6-7. Generation and grounding. The AI may raise severity only when the logs look clean.
     client = ai_client if ai_client is not None else default_client()
-    ai: Optional[AIAnalysis] = None
-    if not digest.anomalies:
-        reasons.append(NO_ANOMALIES_AI)
-    elif client is None:
-        reasons += [*safety_notes(kinds, injection, False), AI_OFF]
-    else:
-        reasons += safety_notes(kinds, injection, True)
-        schema = analysis_schema(list(candidates) or ["none"], list(safe))
-        try:
-            ai = client.analyze(prompt_for(rules, root, digest, safe, traces, candidates, injection), schema)
-        except AIUnavailable as exc:
-            reasons.append(AI_FAILED.format(exc.reason))
-        except Exception:  # noqa: BLE001 - any AI bug must still return the deterministic report.
-            reasons.append(AI_FAILED.format(UNEXPECTED))
-
+    ai, ai_reasons = ask_ai(client, rules, root, digest, redacted, candidates)
+    reasons += ai_reasons
     if ai is not None:
-        source = TriageSource.AI_RULES
-        summary = ai.root_cause
-        trusted = not injection.flagged
+        trusted = not redacted.injection.flagged
+        reasons += apply_ai(draft, ai, redacted.safe, candidates, trusted)
         if trusted:
-            if ai.root_cause_anomaly in safe and ai.root_cause_anomaly != root_id:
-                reasons.append(
-                    "The AI chose {} as the root cause (the rules' first guess was {}).".format(
-                        ai.root_cause_anomaly, root_id or "none"
-                    )
-                )
-                root_id = ai.root_cause_anomaly
-            valid_evidence = [item for item in ai.evidence if item in safe]
-            if valid_evidence:
-                evidence_ids = ([root_id] if root_id else []) + valid_evidence
-            grounded, dropped = ground_steps([AIStepChoice(s.step_id, s.note) for s in ai.steps], candidates)
-            if dropped:
-                reasons.append("Dropped {} AI step(s) that did not cite a retrieved runbook step.".format(dropped))
-            if grounded:
-                steps, chosen_by = grounded, "ai"
-            else:
-                reasons.append("No AI step cited a retrieved runbook step: the checklist is the top runbook, in order.")
-            confidence = ai.confidence
-            rules = triage(
+            draft.rules = triage(
                 report,
                 ai_severity=ai.severity,
                 ai_category=ai.category,
@@ -389,58 +501,21 @@ def analyze_logs(
                 runbook_category=runbook_category,
                 runbook_checklist=True,
             )
-        else:
-            reasons.append(
-                "The logs contain instruction-like text: only the AI's root-cause summary was kept; the checklist "
-                "and severity come from the rules and runbooks."
-            )
-        reasons.append("AI root-cause summary used; every checklist step is checked against the runbooks.")
 
-    root_model = safe.get(root_id) if root_id else None
-    root_source = next((a for a in digest.anomalies if a.id == root_id), None)
-    root_cause = RootCause(
-        summary=summary,
-        anomaly_id=root_id,
-        exception=root_model.exception if root_model else None,
-        first_seen=root_model.first_seen if root_model else None,
-        preceding_change=(
-            "line {}: {}".format(change.first_line, safe[change.id].message)[:360] if change is not None else None
-        ),
-        symptoms=[a.id for a in symptoms_of(digest.anomalies, root_source)],
-        evidence=evidence_for(evidence_ids, safe),
-        confidence=confidence,
-    )
     return IncidentAnalysis(
         incident_id=incident_id(request.logs),
-        severity=rules.severity,
-        category=rules.category,
-        owning_team=rules.owning_team,
-        root_cause=root_cause,
-        remediation_checklist=checklist(steps, chosen_by),
-        anomalies=list(safe.values())[:MAX_REPORTED_ANOMALIES],
-        runbooks_consulted=[
-            RunbookMatch(
-                runbook_id=hit.runbook.id,
-                title=hit.runbook.title,
-                path=hit.runbook.path,
-                score=hit.score,
-                matched_terms=list(hit.matched[:12]),
-            )
-            for hit in retrieved
-        ],
-        noise=NoiseReport(
-            total_lines=digest.total_lines,
-            lines_ignored=digest.lines_ignored,
-            log_records=digest.records,
-            noise_records_dropped=digest.noise_dropped,
-            duplicates_collapsed=digest.duplicates_collapsed,
-            anomalies_found=len(digest.anomalies),
-            level_counts=digest.level_counts,
-        ),
-        page_oncall=rules.page_oncall,
-        notify_stakeholders=rules.notify_stakeholders,
-        update_status_page=rules.update_status_page,
-        needs_human_review=rules.needs_human_review or injection.flagged,
-        reasons=(reasons + rules.reasons)[:40],
-        source=source,
+        severity=draft.rules.severity,
+        category=draft.rules.category,
+        owning_team=draft.rules.owning_team,
+        root_cause=root_cause_of(draft, digest, redacted.safe, change),
+        remediation_checklist=checklist(draft.steps, draft.chosen_by),
+        anomalies=list(redacted.safe.values())[:MAX_REPORTED_ANOMALIES],
+        runbooks_consulted=runbook_matches(retrieved),
+        noise=noise_report(digest),
+        page_oncall=draft.rules.page_oncall,
+        notify_stakeholders=draft.rules.notify_stakeholders,
+        update_status_page=draft.rules.update_status_page,
+        needs_human_review=draft.rules.needs_human_review or redacted.injection.flagged,
+        reasons=(reasons + draft.rules.reasons)[:40],
+        source=draft.source,
     )
