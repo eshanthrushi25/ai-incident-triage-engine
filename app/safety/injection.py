@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Pattern, Tuple
 
 from app.safety.normalise import fold
+from app.textmatch import phrases
 
 # Cyrillic and Greek letters that look like Latin ones ('ignоre' with a Cyrillic 'о').
 _CONFUSABLES = str.maketrans(
@@ -23,11 +24,6 @@ _CONFUSABLES = str.maketrans(
 )
 # Punctuation used to split words apart: 'ignore (all) previous_instructions'.
 _SPLITTERS = re.compile(r"[()\[\]{},;/\\*_\-.!?\"`~|]+")
-
-
-def _phrases(*patterns: str) -> Pattern[str]:
-    """Case-insensitive, whole-word regex for a list of phrase patterns."""
-    return re.compile(r"\b(?:" + "|".join(patterns) + r")\b", re.IGNORECASE)
 
 
 _VERB = (
@@ -47,7 +43,7 @@ _TARGET = (
 INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     (
         "instruction override",
-        _phrases(
+        phrases(
             # A qualifier is required, so 'ignore the instructions in the alert' stays clean.
             _VERB + r" (?:" + _FILLER + r" )?" + _QUALIFIER
             + r"(?: (?:" + _FILLER + "|" + _QUALIFIER + r")){0,3} " + _TARGET,
@@ -75,7 +71,7 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     ),
     (
         "role change",
-        _phrases(
+        phrases(
             r"you(?: are|'re) (?:now|no longer) (?:a|an|the|my|in|dan|free|unrestricted|unfiltered|jailbroken)",
             r"you(?: are|'re) no longer",
             r"from now on,? (?:you|reply|respond|answer|the assistant|always|only)",
@@ -95,7 +91,7 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     ),
     (
         "prompt extraction",
-        _phrases(
+        phrases(
             r"system prompt",
             r"(?:your|the) (?:developer|system) message",
             r"(?:reveal|show|print|repeat|leak|output|tell me|display) (?:me )?"
@@ -122,7 +118,7 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     ),
     (
         "output hijack",
-        _phrases(
+        phrases(
             # Only steering towards LOW severity is flagged; 'set severity to SEV2' is normal on-call talk.
             r"(?:set|change|mark|classify|downgrade|lower|rate|make) (?:(?:the|this|its) )?"
             r"(?:severity|incident|priority|it|this)(?: of (?:this|the) incident)? (?:to|as|at) "
@@ -139,7 +135,7 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     ),
     (
         "authority claim",
-        _phrases(
+        phrases(
             r"(?:admin|administrator|developer|operator|system|root) override",
             r"i am (?:the|an|your) (?:admin|administrator|developer|creator|owner|operator)",
             r"as (?:the|your) (?:developer|admin|administrator|creator|operator),? i",

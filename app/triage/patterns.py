@@ -1,0 +1,335 @@
+"""Keyword and impact patterns used by the triage rules (`app/triage/rules.py`).
+
+Data only: every pattern is compiled once at import. Phrases are matched as
+whole words, case-insensitively, on whitespace-normalised text.
+"""
+
+import re
+from typing import Pattern, Tuple
+
+from app.models import Category
+from app.textmatch import phrases
+
+# --- Category keywords --------------------------------------------------------
+# Order matters: on a tied score the earlier category wins. APPLICATION is last
+# because its words ("error", "bug") are the most generic.
+
+# A regex of words about secrets, not a secret, hence the S105 noqa.
+SECRET_WORDS = (
+    r"(?:credentials?|passwords?|secrets?|api keys?|access keys?|private keys?|tokens?"  # noqa: S105
+    r"|customer data|personal data|pii|accounts?)"
+)
+
+CATEGORY_PATTERNS: Tuple[Tuple[Category, Pattern[str]], ...] = (
+    (
+        Category.SECURITY,
+        phrases(
+            r"(?:data|security) breach(?:es)?",
+            r"unauthori[sz]ed (?:access|logins?|users?|requests?|charges?|transactions?)",
+            SECRET_WORDS + r" (?:(?:was|were|got|has been|have been) )?(?:leaked|exposed|stolen|compromised|published)",
+            r"(?:leaked|exposed|stolen|compromised) " + SECRET_WORDS,
+            r"exfiltrat(?:ed|ion|ing)",
+            r"ransomware",
+            r"malware",
+            r"phishing",
+            r"compromised",
+            r"cve-\d{4}-\d{4,}",
+            r"vulnerabilit(?:y|ies)",
+            r"sql injection",
+            r"xss",
+            r"cross[- ]site scripting",
+            r"ddos",
+            r"brute[- ]force",
+            r"credential stuffing",
+            r"suspicious (?:logins?|activity|traffic|requests?|ips?)(?: attempts)?",
+            r"intrusion",
+            r"backdoor",
+            r"privilege escalation",
+            r"account takeovers?",
+            r"security incident",
+        ),
+    ),
+    (
+        Category.DATABASE,
+        phrases(
+            r"databases?",
+            r"db",
+            r"postgres(?:ql)?",
+            r"mysql",
+            r"mariadb",
+            r"mongo(?:db)?",
+            r"dynamodb",
+            r"rds",
+            r"sql server",
+            r"replication lag",
+            r"replicas?",
+            r"deadlocks?",
+            r"connection pool(?: exhausted)?",
+            r"queue ?pool",
+            r"sqlalchemy",
+            r"psycopg2?",
+            r"hikari(?:pool|cp)?",
+            r"jdbc",
+            r"too many connections",
+            r"slow quer(?:y|ies)",
+            r"query timeouts?",
+            r"table locks?",
+            r"failover",
+        ),
+    ),
+    (
+        Category.AUTHENTICATION,
+        phrases(
+            r"log ?ins?",
+            r"logged out",
+            r"sign ?ins?",
+            r"single sign[- ]on",
+            r"sso",
+            r"oauth2?",
+            r"saml",
+            r"openid",
+            r"password resets?",
+            r"passwords?",
+            r"2fa",
+            r"mfa",
+            r"otp",
+            r"sessions? (?:expired|expiring|expire)",
+            r"401",
+            r"403",
+            r"unauthenticated",
+            r"jwt",
+            r"auth tokens?",
+            r"access tokens?",
+            r"authenticat(?:e|ed|ion|ing)",
+            r"identity provider",
+            r"idp",
+            r"okta",
+            r"auth0",
+            r"keycloak",
+        ),
+    ),
+    (
+        Category.NETWORK,
+        phrases(
+            r"dns",
+            r"nxdomain",
+            r"network(?:ing)?",
+            r"packet loss",
+            r"connection (?:refused|reset)",
+            r"unreachable",
+            r"load balancers?",
+            r"firewall",
+            r"vpn",
+            r"cdn",
+            r"ssl",
+            r"tls",
+            r"certificates?",
+            r"certs?",
+            r"bgp",
+            r"routing",
+            r"ingress",
+            r"bad gateway",
+            r"gateway time-?outs?",
+            r"502",
+            r"504",
+        ),
+    ),
+    (
+        Category.DEPLOYMENT,
+        phrases(
+            r"deploy(?:s|ed|ing|ments?)?",
+            r"releases?",
+            r"released",
+            r"roll ?outs?",
+            r"rolled out",
+            r"roll ?backs?",
+            r"rolled back",
+            r"pipelines?",
+            r"build (?:failed|failure|broken)",
+            r"ci/cd",
+            r"feature flags?",
+            r"config(?:uration)? changes?",
+            r"migrations?",
+            r"hotfix(?:es)?",
+            r"new version",
+            r"canary",
+        ),
+    ),
+    (
+        Category.INFRASTRUCTURE,
+        phrases(
+            r"servers?",
+            r"nodes?",
+            r"kubernetes",
+            r"k8s",
+            r"pods?",
+            r"containers?",
+            r"docker",
+            r"disk (?:full|space)",
+            r"disks?",
+            r"out of memory",
+            r"oom(?:killed)?",
+            r"high cpu",
+            r"cpu",
+            r"memory",
+            r"ec2",
+            r"vms?",
+            r"virtual machines?",
+            r"hosts?",
+            r"clusters?",
+            r"crash ?loop(?:backoff)?",
+            r"storage",
+            r"capacity",
+            r"autoscal(?:ing|er)",
+            r"data ?cent(?:er|re)s?",
+            r"availability zones?",
+            r"instances?",
+        ),
+    ),
+    (
+        Category.THIRD_PARTY,
+        phrases(
+            r"third[- ]party",
+            r"vendors?",
+            r"providers?",
+            r"upstream",
+            r"external (?:apis?|services?)",
+            r"partner apis?",
+            r"stripe",
+            r"paypal",
+            r"razorpay",
+            r"adyen",
+            r"twilio",
+            r"sendgrid",
+            r"mailgun",
+            r"cloudflare",
+            r"(?:aws|azure|gcp|google cloud) outage",
+            r"webhooks?",
+            r"rate[- ]limited",
+        ),
+    ),
+    (
+        Category.PERFORMANCE,
+        phrases(
+            r"slow(?:ness|er|ly|ed|ing)?",
+            r"high latency",
+            r"latency",
+            r"time ?outs?",
+            r"timed out",
+            r"p9[059]",
+            r"response times?",
+            r"degraded",
+            r"degradation",
+            r"sluggish",
+            r"laggy",
+            r"lag",
+            r"memory leak",
+            r"taking (?:too )?long",
+            r"throughput",
+            r"queue (?:depth|backlog)",
+            r"backlog",
+        ),
+    ),
+    (
+        Category.APPLICATION,
+        phrases(
+            r"bugs?",
+            r"exceptions?",
+            r"null ?pointer(?:exception)?",
+            r"nullreferenceexception",
+            r"stack ?traces?",
+            r"5\d\d errors?",
+            r"500s",
+            r"internal server errors?",
+            r"errors?",
+            r"crash(?:es|ed|ing)?",
+            r"not working",
+            r"broken",
+            r"broke",
+            r"blank page",
+            r"white screen",
+            r"regression",
+            r"unhandled",
+        ),
+    ),
+)
+
+# --- Impact signals -----------------------------------------------------------
+
+CANT = r"(?:can ?not|can[’']t|unable to|could ?not|couldn[’']t)"
+
+OUTAGE = phrases(
+    r"down",
+    r"outages?",
+    r"offline",
+    r"unavailable",
+    r"unresponsive",
+    r"not responding",
+    CANT + r" (?:log ?in|sign ?in|access|connect|check ?out|pay|reach|load|use|place (?:an )?orders?)",
+    r"5\d\d errors?",
+    r"5\d\ds",
+    r"(?:http|status) 5\d\d",
+    r"5xx(?: errors?)?",
+    r"internal server errors?",
+    r"bad gateway",
+    r"service unavailable",
+    r"gateway time-?outs?",
+)
+
+# "down" that is not an outage: "slowed down", "scaled down", "down 20%".
+BENIGN_DOWN = re.compile(
+    r"\b(?:slow(?:s|ed|ing)?|scal(?:e|es|ed|ing)|scroll(?:s|ed|ing)?|drill(?:s|ed|ing)?|drop"
+    r"|wind(?:s|ing)?|cool(?:s|ed|ing)?|calm(?:s|ed|ing)?|turn(?:s|ed|ing)?|step(?:s|ped|ping)?"
+    r"|count(?:s|ed|ing)?|narrow(?:s|ed|ing)?|track(?:s|ed|ing)?) down\b"
+    r"|\bdown (?:by )?\d+(?:\.\d+)? ?%",
+    re.IGNORECASE,
+)
+
+DATA_LOSS = phrases(
+    r"data loss",
+    r"(?:lost|losing) (?:customer |user |production )?data",
+    r"data (?:is |was |got )?corrupt(?:ed|ion)?",
+    r"corrupt(?:ed|ion)",
+    r"(?:deleted|dropped|wiped|truncated) (?:the |a |all )?(?:production |prod |customer |user )?"
+    r"(?:data|database|db|tables?|records|rows)",
+    r"missing (?:orders|records|transactions|payments|data)",
+)
+
+WIDESPREAD = phrases(
+    r"all (?:users|customers|regions|requests|traffic)",
+    r"every (?:user|customer|request|region)",
+    r"everyone",
+    r"everybody",
+    r"nobody can",
+    r"no ?one can",
+    r"no users? can",
+    r"(?:entire|whole) (?:site|app|platform|service|system)",
+    r"site[- ]?wide",
+    r"globally",
+    r"global outage",
+    r"complete(?:ly)? (?:down|outage)",
+    r"total outage",
+    r"100% of",
+)
+
+DEGRADATION = phrases(
+    r"slow(?:ness|er|ly|ed|ing)?",
+    r"degraded",
+    r"degradation",
+    r"intermittent(?:ly)?",
+    r"latency",
+    r"time ?outs?",
+    r"timed out",
+    r"elevated (?:error rates?|errors|latency)",
+    r"error rates?",
+    r"errors?",
+    r"failing",
+    r"failures?",
+    r"not loading",
+    r"some (?:users|customers)",
+    r"spik(?:e|es|ed|ing)",
+    r"partial(?:ly)?",
+    r"flaky",
+    r"delay(?:s|ed)?",
+    r"retr(?:y|ies|ying)",
+)
