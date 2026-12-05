@@ -259,3 +259,15 @@ def test_first_actions_have_no_duplicates_and_confidence_in_range(sample):
 def test_triage_is_deterministic():
     incident = report(**{**CHECKOUT_DOWN, "recent_deploy": True})
     assert triage(incident) == triage(incident)
+
+
+def test_runbook_checklist_mode_drops_only_the_first_action_and_confidence_reasons():
+    incident = report(**{**CHECKOUT_DOWN, "recent_deploy": True})
+    full = triage(incident)
+    trimmed = triage(incident, runbook_checklist=True)
+    dropped = [reason for reason in full.reasons if reason not in trimmed.reasons]
+    assert any(reason.startswith("First actions come from") for reason in dropped)
+    assert any("consider rolling it back" in reason for reason in dropped)
+    assert any(reason.startswith("Confidence 0.") for reason in dropped)
+    assert len(dropped) == 3
+    assert trimmed.model_dump(exclude={"reasons"}) == full.model_dump(exclude={"reasons"})

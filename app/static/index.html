@@ -76,8 +76,9 @@
     </section>
 
     <section class="card" id="result-card" aria-labelledby="result-heading">
-      <h2 id="result-heading">Incident report</h2>
-      <div id="result" aria-live="polite" aria-busy="false">
+      <h2 id="result-heading" tabindex="-1">Incident report</h2>
+      <p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
+      <div id="result" aria-busy="false">
         <p class="placeholder">Analyze logs to see the root cause, the cited remediation checklist and the JSON report here.</p>
       </div>
     </section>

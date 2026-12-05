@@ -28,6 +28,8 @@
 
   var form = document.getElementById("analyze-form");
   var result = document.getElementById("result");
+  var resultHeading = document.getElementById("result-heading");
+  var statusLine = document.getElementById("status");
   var submitButton = document.getElementById("submit-button");
   var sampleButton = document.getElementById("sample-button");
   var runbookList = document.getElementById("runbooks");
@@ -45,10 +47,21 @@
     return document.getElementById(name);
   }
 
+  /** A link to a runbook. It opens in a new tab, so checking a citation never loses the report. */
   function runbookLink(runbookId, text) {
     var link = make("a", "citation", text);
-    if (RUNBOOK_ID.test(String(runbookId))) link.href = "/runbooks/" + runbookId;
+    if (RUNBOOK_ID.test(String(runbookId))) {
+      link.href = "/runbooks/" + runbookId;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.appendChild(make("span", "visually-hidden", " (opens in a new tab)"));
+    }
     return link;
+  }
+
+  /** One short line for screen readers. The full report is not announced: it is reached by focus. */
+  function announce(text) {
+    statusLine.textContent = text;
   }
 
   /** The request as JSON fields. Empty optional fields are left out. */
@@ -81,12 +94,15 @@
     result.setAttribute("aria-busy", isBusy ? "true" : "false");
     submitButton.setAttribute("aria-disabled", isBusy ? "true" : "false");
     submitButton.textContent = isBusy ? "Analyzing…" : "Analyze logs";
+    if (isBusy) announce("Analyzing the logs…");
   }
 
   function showMessage(text) {
     var box = make("div", "error-box");
     box.appendChild(make("p", null, text));
     show([box]);
+    announce(text);
+    resultHeading.focus();
   }
 
   /** 422: list each problem by its field label and mark the fields invalid. */
@@ -108,6 +124,7 @@
     });
     box.appendChild(list);
     show([box]);
+    announce("The logs could not be analyzed. Please fix the fields listed under Incident report.");
     if (first) first.focus();
   }
 
@@ -292,6 +309,10 @@
 
     nodes.push(jsonSection(data));
     show(nodes);
+    var steps = (data.remediation_checklist || []).length;
+    announce("Report ready: " + data.severity + ", " + String(data.category).replace(/_/g, " ") + ", " +
+      steps + " cited step" + (steps === 1 ? "" : "s") + ".");
+    resultHeading.focus();
   }
 
   function retryMessage(response) {

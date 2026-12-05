@@ -176,6 +176,61 @@ def test_rate_limit_is_per_client_ip():
     assert second.post("/triage", json=CHECKOUT_DOWN).status_code == 200
 
 
+def proxied_client(hops: int, limit: int = 1) -> TestClient:
+    """A client behind `hops` trusted proxies. The socket peer is the last proxy, as on Cloud Run."""
+    app = create_app(rate_limiter=RateLimiter(limit, clock=FakeClock()), trusted_proxy_hops=hops)
+    return TestClient(app, client=("10.0.0.1", 50000))
+
+
+def forwarded(value: str) -> Dict[str, str]:
+    return {"X-Forwarded-For": value}
+
+
+def test_forged_forwarded_for_does_not_reset_the_limit():
+    """Cloud Run appends the real IP last; entries to its left come from the caller and are ignored."""
+    client = proxied_client(hops=1)
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.1")).status_code == 200
+    forged = forwarded("203.0.113.66, 198.51.100.1")
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forged).status_code == 429
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.2")).status_code == 200
+
+
+def test_forwarded_for_split_across_header_lines_still_uses_the_last_entry():
+    client = proxied_client(hops=1)
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.1")).status_code == 200
+    two_lines = [("X-Forwarded-For", "203.0.113.66"), ("X-Forwarded-For", "198.51.100.1")]
+    response = client.post("/triage", json=CHECKOUT_DOWN, headers=httpx.Headers(two_lines))
+    assert response.status_code == 429
+
+
+def test_two_proxy_hops_use_the_second_entry_from_the_right():
+    """Behind a load balancer and Cloud Run, the client is second from the right; the LB's IP is last."""
+    client = proxied_client(hops=2)
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.1, 10.9.9.9")).status_code == 200
+    forged = forwarded("203.0.113.66, 198.51.100.1, 10.9.9.9")
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forged).status_code == 429
+
+
+def test_forwarded_for_is_ignored_without_a_trusted_proxy():
+    """Locally (hops 0) the header is pure client input, so the socket peer is the key."""
+    client = proxied_client(hops=0)
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.1")).status_code == 200
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("198.51.100.2")).status_code == 429
+
+
+def test_missing_forwarded_for_falls_back_to_the_socket_peer():
+    client = proxied_client(hops=1)
+    assert client.post("/triage", json=CHECKOUT_DOWN).status_code == 200
+    assert client.post("/triage", json=CHECKOUT_DOWN, headers=forwarded("")).status_code == 429
+
+
+@pytest.mark.parametrize("raw, hops", [("1", 1), ("2", 2), ("0", 0), ("", 0), ("abc", 0), ("-1", 0), ("9", 0)])
+def test_proxy_hops_come_from_settings(monkeypatch, raw, hops):
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", raw)
+    get_settings.cache_clear()
+    assert create_app().state.trusted_proxy_hops == hops
+
+
 def test_health_and_page_are_not_rate_limited():
     client = make_client(limit=1)
     client.post("/triage", json=CHECKOUT_DOWN)
@@ -374,6 +429,21 @@ def test_page_assets_are_served():
         response = client.get(path)
         assert response.status_code == 200, path
         assert kind in response.headers["content-type"], path
+
+
+def test_only_the_short_status_line_is_announced():
+    """The whole report is not a live region (a wall of text); a one-line role=status is."""
+    html = make_client().get("/").text
+    assert '<p id="status" class="visually-hidden" role="status" aria-live="polite"></p>' in html
+    assert '<div id="result" aria-busy="false">' in html
+    assert '<h2 id="result-heading" tabindex="-1">' in html
+
+
+def test_runbook_links_open_safely_in_a_new_tab():
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'link.target = "_blank";' in script
+    assert 'link.rel = "noopener noreferrer";' in script
+    assert "(opens in a new tab)" in script
 
 
 def test_script_never_uses_innerhtml_or_eval():

@@ -237,6 +237,18 @@ def test_ai_root_cause_text_and_confidence_are_used():
     assert result.root_cause.confidence == 0.42
 
 
+@pytest.mark.parametrize("with_ai", [False, True])
+def test_reasons_never_contradict_the_cited_checklist_or_confidence(with_ai):
+    """The /triage rules explain their own first actions and confidence; /analyze has neither."""
+    result = analyze(ai=FakeAnalyzer(answer(confidence=0.42)) if with_ai else None, recent_deploy=True)
+    text = "\n".join(result.reasons)
+    assert "First actions come from" not in text
+    assert "consider rolling it back" not in text
+    assert "from a monitoring alert" not in text
+    assert not any(reason.startswith(("Confidence 0.", "Confidence 1.")) for reason in result.reasons)
+    assert any("SEV1" in reason for reason in result.reasons), "severity reasons are kept"
+
+
 # --- Fallbacks -----------------------------------------------------------------------
 
 

@@ -2,6 +2,8 @@
 
 **PromptWars submission. Raw, noisy logs and a markdown runbook repository in. A strict JSON incident report out: root cause, severity, owning team, and a remediation checklist where every step cites a runbook step.**
 
+**Live demo: https://incident-triage-999119135365.asia-south1.run.app** (Google Cloud Run, Gemini on). Click **Load sample logs**, then **Analyze logs**: a SEV1 database incident in about 3 seconds, with every checklist step linked to the runbook it came from.
+
 An on-call engineer pastes the logs from an outage. The engine filters out the noise, groups repeated errors, finds the earliest failure that explains the rest, retrieves the matching runbooks (BM25), and builds a checklist from those runbooks only. With a Gemini key, a structured prompt lets the AI pick and order the steps and write the root-cause summary, but it can only cite step IDs that were retrieved, and every command shown is copied from a runbook. With no key, the same pipeline runs without the AI and gives the same answer for the same logs every time.
 
 ## Contents
@@ -36,7 +38,7 @@ An on-call engineer pastes the logs from an outage. The engine filters out the n
 | Strict JSON incident report | `app/analysis/models.py`, `schemas/incident-analysis.v1.json` | Pydantic models with `extra="forbid"` and bounded fields; the published schema is tested against the code |
 | API | `app/main.py` | `POST /analyze`, `GET /runbooks`, `GET /runbooks/{id}`, `GET /schema/incident-analysis.json` |
 | Page for humans | `app/static/` | Accessible page: paste logs or load the sample, read the report |
-| Tests | `tests/test_analysis.py`, `tests/test_analyze_api.py` and 14 more | 489 tests, no real network |
+| Tests | `tests/test_analysis.py`, `tests/test_analyze_api.py` and 14 more | 506 tests, no real network |
 
 ## The three evaluation-focus items
 
@@ -99,7 +101,7 @@ flowchart TD
 
 ## Try it
 
-Start the server (see [Run it locally](#run-it-locally)), then open http://127.0.0.1:8000/, click **Load sample logs** and **Analyze logs**. Or use curl:
+Open the [live demo](https://incident-triage-999119135365.asia-south1.run.app), or start the server (see [Run it locally](#run-it-locally)) and open http://127.0.0.1:8000/. Click **Load sample logs** and **Analyze logs**. Or use curl:
 
 ```bash
 python3 -c 'import json; print(json.dumps({"logs": open("app/static/sample-logs.txt").read()}))' > /tmp/body.json
@@ -108,7 +110,7 @@ curl -s http://127.0.0.1:8000/analyze -H 'content-type: application/json' --data
 
 Request fields: `logs` (required, 20 to 200,000 characters), and optional `service`, `environment` (`production`, `staging` or `development`), `users_affected` and `recent_deploy`. Unknown fields are rejected.
 
-Response for the sample, rules-only, shortened (the real one has 7 checklist steps, 7 anomalies, 3 runbooks and 14 reasons):
+Response for the sample, rules-only, shortened (the real one has 7 checklist steps, 7 anomalies, 3 runbooks and 11 reasons):
 
 ```json
 {
@@ -213,7 +215,7 @@ Code: `app/safety/`, `app/ai/`, `app/web/`.
 - **The key stays secret.** Read from the environment only, sent only in the `x-goog-api-key` header (never the URL); every AI failure becomes a fixed reason, so no error text can leak it. `/health` says whether AI is on, never the key. Tests check that the key never appears in any response or header.
 - **Strict Content Security Policy** (`default-src 'none'`, scripts, styles and fetches from this server only, no inline code, no framing) and security headers on every response, errors included. `Cache-Control: no-store` on `/analyze` and `/triage`.
 - **Per-path body limits:** 512 KB for `/analyze`, 32 KB for everything else, checked before any JSON is parsed, chunked bodies included.
-- **Per-IP rate limit** (30 requests a minute by default), with `429` and `Retry-After`.
+- **Per-IP rate limit** (30 requests a minute by default), with `429` and `Retry-After`. The IP is the one Cloud Run's front end appends to `X-Forwarded-For` (the rightmost entry); entries to its left are written by the caller and ignored, so a forged header cannot reset the limit. uvicorn's own proxy parsing is off because it would trust the leftmost entry.
 - **Errors never echo input.** A 422 keeps only the field location, message and error type; any crash returns a generic 500. Log text is never logged.
 - **The page uses `textContent` only**, never `innerHTML`, and the container runs as a non-root user.
 
@@ -231,7 +233,8 @@ The page at `/` (`app/static/`):
 
 - Every field has a visible `<label>`, hints are tied to fields with `aria-describedby`, and there is a skip link.
 - Works fully by keyboard, with a clear focus ring on every control.
-- Results and errors are announced through an `aria-live` region.
+- After **Analyze logs**, focus moves to the report heading and a one-line status ("Report ready: SEV1, database, 7 cited steps.") is announced. The full report is not one long live region.
+- Runbook links open in a new tab (and say so to screen readers), so checking a citation never loses the report.
 - Colours meet WCAG AA contrast in light and dark mode (follows the system setting).
 - Fits a 375 px phone screen with no sideways scrolling, and respects reduced motion.
 
@@ -241,16 +244,16 @@ The page at `/` (`app/static/`):
 .venv/bin/pytest
 ```
 
-**489 tests pass** in under 2 seconds (checked 2026-12-05). No test touches the real network: Gemini is tested through `httpx.MockTransport`, and the pipeline and API tests use fake AI clients and a fake clock, so nothing sleeps.
+**506 tests pass** in under 2 seconds (checked 2026-12-05). No test touches the real network: Gemini is tested through `httpx.MockTransport`, and the pipeline and API tests use fake AI clients and a fake clock, so nothing sleeps.
 
 | File | Tests | What it covers |
 | --- | --- | --- |
-| `test_analysis.py` | 33 | Pipeline end to end: verbatim cited steps, commands only from runbooks, schema enums, invented steps dropped, notes cleaned, AI raises but never lowers severity, every fallback, injection, secrets, noise-only logs, log floors, category fallback, Gemini request shape |
+| `test_analysis.py` | 35 | Pipeline end to end: verbatim cited steps, commands only from runbooks, schema enums, invented steps dropped, notes cleaned, AI raises but never lowers severity, every fallback, injection, secrets, noise-only logs, log floors, category fallback, Gemini request shape |
 | `test_analyze_api.py` | 35 | `/analyze` responses validate, schema file equals the code, 422 without echo, 413 and 422 size limits, 429, runbook endpoints and path traversal, key never leaks, cache stores AI results only |
 | `test_logs.py` | 45 | Record splitting, stack traces, levels, noise rules, repeat collapse, ranking, root cause and change correlation |
 | `test_runbooks.py`, `test_retriever.py`, `test_grounding.py` | 51 | Strict runbook loader, BM25 finds the right runbook for real log lines, grounding rules |
-| `test_rules.py`, `test_redact.py`, `test_injection.py` | 176 | Severity and ownership rules, every redaction kind, injection patterns and clean on-call wording |
-| Other files | 149 | `/triage` API, headers, CSP, page, AI merge, Gemini client, models, cache, rate limiter, health |
+| `test_rules.py`, `test_redact.py`, `test_injection.py` | 177 | Severity and ownership rules, every redaction kind, injection patterns and clean on-call wording |
+| Other files | 163 | `/triage` API, headers, CSP, page, AI merge, Gemini client, models, cache, rate limiter, forged `X-Forwarded-For`, health |
 
 ## API reference
 
@@ -287,10 +290,10 @@ docker run --rm -p 8080:8080 triage-engine
 
 ## Deploy to Cloud Run
 
-The `Dockerfile` uses `python:3.12-slim`, runs as a non-root user, listens on `$PORT` (8080 by default) and starts uvicorn with `--proxy-headers`, so the rate limit sees real client IPs behind Google's front end. From Cloud Shell in a project with billing:
+The `Dockerfile` uses `python:3.12-slim`, runs as a non-root user, listens on `$PORT` (8080 by default) and sets `TRUSTED_PROXY_HOPS=1`, so the rate limit reads the client IP that Google's front end appends to `X-Forwarded-For`. From Cloud Shell in a project with billing:
 
 ```bash
-gcloud run deploy ai-incident-triage-engine --source . --region asia-south1 --allow-unauthenticated
+gcloud run deploy incident-triage --source . --region asia-south1 --allow-unauthenticated
 ```
 
 Set `GEMINI_API_KEY` as an environment variable or, better, from Secret Manager (`--set-secrets GEMINI_API_KEY=<secret-name>:latest`). Without it the service runs rules-only.
@@ -305,10 +308,11 @@ All settings come from environment variables. Never commit `.env`.
 | `GEMINI_MODEL` | `gemini-flash-lite-latest` | Gemini model name. The lite model answers in about 2 seconds with no thinking step; `gemini-flash-latest` is a thinking model and often exceeded the 10-second timeout in testing (2026-12-05). |
 | `LLM_TIMEOUT_SECONDS` | `10` | Timeout for one AI call, after which the rules report is returned. |
 | `RATE_LIMIT_PER_MINUTE` | `30` | `POST /analyze` and `POST /triage` requests allowed per client IP per minute. |
+| `TRUSTED_PROXY_HOPS` | `0` (`1` in the Dockerfile) | Proxies in front of the app that append to `X-Forwarded-For`. The client IP is that many entries from the right. `0` ignores the header (local runs); `1` is Cloud Run; `2` is a load balancer in front of Cloud Run. |
 
 ## Honest limits
 
-- **Gemini not tested live.** The client and the full pipeline are tested against mocked Google responses only; they have not been run against the real API with a key.
+- **Live AI is checked by hand, not in CI.** On 2026-12-05 the Cloud Run deployment (`gemini-flash-lite-latest`) turned the sample into a SEV1 database report in about 2.6 seconds, and 19 cited steps from 4 different log sets (the sample, a Java OOM, a Go panic and a prompt-injection attempt) matched their runbook steps word for word. The automated tests use mocked Google responses, so they never need a key, and the live service has not been load-tested.
 - **Keyword retrieval.** BM25 matches words, not meaning. It finds the right runbook for the real log lines in the tests, but a failure described in words no runbook uses falls back to the category's default runbook.
 - **Root cause is a heuristic.** "Earliest top-ranked error" is right for cascading failures like the sample, but logs from several unrelated incidents at once will be read as one incident.
 - **Per-process state.** The rate limiter and cache live in memory, so each Cloud Run instance has its own. A multi-instance deployment would need a shared store such as Redis.

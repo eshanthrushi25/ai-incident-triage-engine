@@ -23,6 +23,11 @@ USER appuser
 
 EXPOSE 8080
 
-# Shell form so ${PORT} expands (Cloud Run sets it). --proxy-headers lets the
-# rate limit see client IPs behind Google's front end instead of the proxy's.
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips="*"
+# Cloud Run's front end appends the real client IP as the last X-Forwarded-For entry.
+# The rate limit reads exactly that entry (app/main.py client_ip); anything to its left
+# is written by the client and ignored. uvicorn's own proxy parsing is off because it
+# would trust the leftmost, forgeable entry.
+ENV TRUSTED_PROXY_HOPS=1
+
+# Shell form so ${PORT} expands (Cloud Run sets it).
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --no-proxy-headers

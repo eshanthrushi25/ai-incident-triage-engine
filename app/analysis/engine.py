@@ -316,7 +316,7 @@ def analyze_logs(
     runbook_category = (retrieved[0].runbook.category, retrieved[0].runbook.title) if retrieved else None
     report = rules_report(request, digest, root, recent_deploy)
     floors = log_floors(digest)
-    rules = triage(report, extra_floors=floors, runbook_category=runbook_category)
+    rules = triage(report, extra_floors=floors, runbook_category=runbook_category, runbook_checklist=True)
     if digest.anomalies and not retrieved:
         retrieved, retrieval_notes = category_fallback(library, rules)
         reasons += retrieval_notes
@@ -387,6 +387,7 @@ def analyze_logs(
                 ai_category=ai.category,
                 extra_floors=floors,
                 runbook_category=runbook_category,
+                runbook_checklist=True,
             )
         else:
             reasons.append(

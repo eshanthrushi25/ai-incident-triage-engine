@@ -759,6 +759,7 @@ def triage(
     ai_category: Optional[Category] = None,
     extra_floors: Sequence[Tuple[Severity, str]] = (),
     runbook_category: Optional[Tuple[Category, str]] = None,
+    runbook_checklist: bool = False,
 ) -> TriageResult:
     """Triage one incident report with the rules.
 
@@ -768,6 +769,10 @@ def triage(
     severity minimums from other evidence (see `assess_severity`), and
     `runbook_category` is the category of the best-matching runbook for raw
     logs (see `choose_category`). Without them this is the pure rules result.
+
+    `runbook_checklist` is True for /analyze, whose checklist is cited runbook steps and whose
+    confidence belongs to the root cause. The reasons about this result's own `first_actions`
+    and confidence score are then left out, so they cannot contradict that report.
     """
     text = "{}\n{}".format(_normalise(report.title), _normalise(report.description))
 
@@ -811,8 +816,7 @@ def triage(
             service_reason,
             *severity_reasons,
             *escalation_reasons,
-            *action_reasons,
-            confidence_reason,
+            *([] if runbook_checklist else [*action_reasons, confidence_reason]),
             *review_reasons,
         ],
         confidence=confidence,

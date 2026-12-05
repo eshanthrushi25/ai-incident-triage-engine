@@ -12,8 +12,8 @@ Routes:
   GET  /runbooks/{id}                  one runbook's markdown, so every citation can be checked
   GET  /schema/incident-analysis.json  the JSON Schema of the /analyze response
 
-Report text is never logged. Behind a proxy, run uvicorn with --proxy-headers and
---forwarded-allow-ips so the rate limit sees real client IPs, not the proxy's.
+Report text is never logged. Behind a proxy, set TRUSTED_PROXY_HOPS (1 on Cloud Run) so the
+rate limit reads the client IP the proxy appended to X-Forwarded-For, never one the client wrote.
 """
 
 from pathlib import Path
@@ -75,8 +75,23 @@ def health() -> dict:
     }
 
 
+MAX_IP_CHARS = 64
+
+
 def client_ip(request: Request) -> str:
-    """The caller's IP, as the server sees it."""
+    """The caller's IP, for the rate limit.
+
+    Behind N trusted proxies (`TRUSTED_PROXY_HOPS`, 1 on Cloud Run), each proxy appends the
+    address it saw to X-Forwarded-For, so the caller is the Nth entry from the right. Entries
+    further left were written by the caller and can be forged, so they are never used: a fake
+    X-Forwarded-For header cannot buy a fresh rate-limit allowance.
+    """
+    hops = request.app.state.trusted_proxy_hops
+    if hops:
+        header = ",".join(request.headers.getlist("x-forwarded-for"))
+        hosts = [part.strip() for part in header.split(",") if part.strip()]
+        if len(hosts) >= hops:
+            return hosts[-hops][:MAX_IP_CHARS]
     return request.client.host if request.client else "unknown"
 
 
@@ -135,10 +150,12 @@ def create_app(
     result_cache: Optional[ResultCache] = None,
     ai_client: Optional[SuggestionClient] = None,
     analysis_cache: Optional[ResultCache] = None,
+    trusted_proxy_hops: Optional[int] = None,
 ) -> FastAPI:
-    """Build the app. Tests pass their own limiter, caches or fake AI client.
+    """Build the app. Tests pass their own limiter, caches, fake AI client or proxy hop count.
 
     `ai_client` None means the Gemini client from settings (or rules only without a key).
+    `trusted_proxy_hops` None means the value from settings (see `client_ip`).
     The runbooks are loaded here, so a malformed runbook stops the app at start-up.
     The interactive /docs page is off: its inline scripts would break the strict CSP.
     """
@@ -156,6 +173,9 @@ def create_app(
     application.state.result_cache = result_cache if result_cache is not None else ResultCache()
     application.state.analysis_cache = analysis_cache if analysis_cache is not None else ResultCache()
     application.state.ai_client = ai_client
+    application.state.trusted_proxy_hops = (
+        get_settings().trusted_proxy_hops if trusted_proxy_hops is None else trusted_proxy_hops
+    )
 
     # Added last runs first: security headers wrap everything, including 413s.
     application.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=BODY_LIMITS)
