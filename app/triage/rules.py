@@ -2,8 +2,9 @@
 
 The same report always gets the same result. Every rule that fires adds a
 plain-English line to `reasons`, so the on-call engineer can see why each
-decision was made. These rules are the safety floor: the AI added in step 3
-may add detail, but it can never lower the severity set here.
+decision was made. These rules are the safety floor: AI suggestions (passed in
+by `app/triage/engine.py`) may raise severity or settle a weak category match,
+but they can never lower the severity set here.
 
 How severity is decided, in order:
   1. Start at SEV4. Impact words and user counts raise it ("at least SEVn").
@@ -484,8 +485,35 @@ def resolve_service(service: Optional[str], text: str) -> Tuple[ServiceContext, 
     )
 
 
-def choose_category(match: CategoryMatch, recent_deploy: bool) -> Tuple[Category, str]:
-    """Final category plus the reason for it (and so the owning team)."""
+def choose_category(
+    match: CategoryMatch,
+    recent_deploy: bool,
+    ai_category: Optional[Category] = None,
+) -> Tuple[Category, str]:
+    """Final category plus the reason for it (and so the owning team).
+
+    An AI suggestion only replaces a weak keyword match (no keywords, or a tie
+    it breaks). It can never move an incident into or out of 'security': only
+    security keywords decide that.
+    """
+    category, reason = _keyword_category(match, recent_deploy)
+    if ai_category is None or ai_category is category:
+        return category, reason
+    if category is Category.SECURITY:
+        return category, reason + " The AI suggested '{}', but security keywords keep it with {}.".format(
+            ai_category.value, catalog.TEAM_BY_CATEGORY[Category.SECURITY]
+        )
+    if ai_category is Category.SECURITY:
+        return category, reason + " The AI suggested 'security', but only security keywords can decide that."
+    if match.score == 0 or match.tied_with is ai_category:
+        return ai_category, "Category '{}' as suggested by the AI, because the keywords were {}: owned by {}.".format(
+            ai_category.value, "missing" if match.score == 0 else "tied", catalog.TEAM_BY_CATEGORY[ai_category]
+        )
+    return category, reason + " The AI suggested '{}', but the keyword match is stronger.".format(ai_category.value)
+
+
+def _keyword_category(match: CategoryMatch, recent_deploy: bool) -> Tuple[Category, str]:
+    """Category from keywords and the recent-deploy flag alone."""
     if match.category is Category.SECURITY:
         team = catalog.TEAM_BY_CATEGORY[Category.SECURITY]
         return Category.SECURITY, "Security keywords found ({}): treated as a security incident, owned by {}.".format(
@@ -514,8 +542,13 @@ def assess_severity(
     signals: Signals,
     tier: int,
     security_phrases: Tuple[str, ...],
+    ai_severity: Optional[Severity] = None,
 ) -> Tuple[Severity, List[str]]:
-    """Severity from impact signals, user count, service tier, environment and security."""
+    """Severity from impact signals, user count, service tier, environment and security.
+
+    `ai_severity` can only raise the level. It is applied before the staging
+    cap and the security floor, so both still have the last word.
+    """
     reasons: List[str] = []
     level = Severity.SEV4.level
 
@@ -556,6 +589,10 @@ def assess_severity(
         )
         level -= 1
 
+    if ai_severity is not None and ai_severity.level < level:
+        reasons.append("The AI judged this more severe: raised from SEV{} to {}.".format(level, ai_severity.value))
+        level = ai_severity.level
+
     if report.environment is not Environment.PRODUCTION:
         env = report.environment.value
         if security_phrases:
@@ -568,6 +605,13 @@ def assess_severity(
 
     if security_phrases:
         at_least(Severity.SEV2, "Security incident: at least SEV2, in any environment.")
+
+    if ai_severity is not None and ai_severity.level > level:
+        reasons.append(
+            "The AI suggested {}, but the rules set a floor of SEV{}: the AI can raise severity, never lower it.".format(
+                ai_severity.value, level
+            )
+        )
 
     return Severity.from_level(level), reasons
 
@@ -681,17 +725,28 @@ def score_confidence(
     return confidence, "Confidence {:.2f}: {}.".format(confidence, "; ".join(notes))
 
 
-def triage(report: IncidentReport) -> TriageResult:
-    """Triage one incident report with the rules alone."""
+def triage(
+    report: IncidentReport,
+    *,
+    ai_severity: Optional[Severity] = None,
+    ai_category: Optional[Category] = None,
+) -> TriageResult:
+    """Triage one incident report with the rules.
+
+    `ai_severity` and `ai_category` are optional AI suggestions (see
+    `app/triage/engine.py`). The rules decide how far to trust them, as
+    described in `assess_severity` and `choose_category`. Without them this is
+    the pure rules result.
+    """
     text = "{}\n{}".format(_normalise(report.title), _normalise(report.description))
 
     match = detect_category(report.title, report.description)
-    category, category_reason = choose_category(match, report.recent_deploy)
+    category, category_reason = choose_category(match, report.recent_deploy, ai_category)
     security_phrases = match.phrases if category is Category.SECURITY else ()
     service, service_reason = resolve_service(report.service, text)
     signals = find_signals(text)
 
-    severity, severity_reasons = assess_severity(report, signals, service.tier, security_phrases)
+    severity, severity_reasons = assess_severity(report, signals, service.tier, security_phrases, ai_severity)
     page, notify, status_page, escalation_reasons = decide_escalation(
         severity, category, service.tier, report.environment
     )
@@ -707,6 +762,8 @@ def triage(report: IncidentReport) -> TriageResult:
         )
     if category is Category.SECURITY:
         review_reasons.append("Security incidents always get a human check.")
+    elif ai_category is Category.SECURITY:
+        review_reasons.append("The AI sees a possible security angle: a human should check.")
 
     return TriageResult(
         severity=severity,
