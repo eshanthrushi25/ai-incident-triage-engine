@@ -116,7 +116,8 @@ def merge_suggestion(
 
     Severity and category go back through the rules, which enforce the floor,
     the staging cap and the security guard. If the report tried to instruct
-    the AI, those two suggestions are ignored entirely.
+    the AI, only the summary is kept: severity, category and extra actions are
+    ignored, so injected text cannot steer what the on-call engineer does.
     """
     trusted = not injection_flagged
     refined = triage(
@@ -125,9 +126,12 @@ def merge_suggestion(
         ai_category=suggestion.category if trusted else None,
     )
     ai_notes: List[str] = []
-    if not trusted and (suggestion.severity or suggestion.category):
-        ai_notes.append("The AI's severity and category ideas were ignored because the report contains instruction-like text.")
-    actions, added = add_ai_actions(refined.first_actions, suggestion.extra_actions)
+    if not trusted and (suggestion.severity or suggestion.category or suggestion.extra_actions):
+        ai_notes.append(
+            "The AI's severity, category and action ideas were ignored because the report contains "
+            "instruction-like text."
+        )
+    actions, added = add_ai_actions(refined.first_actions, suggestion.extra_actions if trusted else [])
     if added:
         ai_notes.append(
             "Added {} first action{} suggested by the AI (marked 'AI:').".format(added, "" if added == 1 else "s")

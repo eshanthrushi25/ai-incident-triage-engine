@@ -118,6 +118,20 @@ def test_model_name_cannot_change_the_url(model):
         GeminiClient(KEY, model)
 
 
+@pytest.mark.parametrize("bad_key", ["kéy-with-accent", "two words", "key\nwith-newline"])
+def test_malformed_key_is_rejected_without_echoing_it(bad_key):
+    with pytest.raises(ValueError) as info:
+        GeminiClient(bad_key)
+    assert bad_key not in str(info.value)
+
+
+def test_key_with_surrounding_spaces_is_trimmed():
+    seen = []
+    client = client_with(lambda r: seen.append(r) or reply(GOOD_ANSWER), key="  " + KEY + "\n")
+    client.suggest("p")
+    assert seen[0].headers["x-goog-api-key"] == KEY
+
+
 def test_repr_hides_the_key():
     client = GeminiClient(KEY)
     assert KEY not in repr(client)

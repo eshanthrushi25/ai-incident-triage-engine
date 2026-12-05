@@ -8,6 +8,7 @@ Security rules this file keeps:
   * Answers must be JSON that fits `AISuggestion`, and are size-limited.
 """
 
+import json
 import re
 from typing import Any, Dict, Optional
 
@@ -20,6 +21,7 @@ from app.ai.suggestion import RESPONSE_SCHEMA, AISuggestion
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_RESPONSE_BYTES = 64 * 1024
 _MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_API_KEY = re.compile(r"^[\x21-\x7e]{1,256}$")  # printable ASCII, no spaces
 
 # Fixed reasons, safe to show to a user.
 NOT_CONFIGURED = "no API key configured"
@@ -60,6 +62,16 @@ def parse_response(payload: Any) -> AISuggestion:
         raise AIUnavailable(INVALID_RESPONSE) from None
 
 
+def _read_capped(response: httpx.Response) -> bytes:
+    """Read the body in chunks and stop as soon as it passes MAX_RESPONSE_BYTES."""
+    body = bytearray()
+    for chunk in response.iter_bytes():
+        body.extend(chunk)
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise AIUnavailable(INVALID_RESPONSE)
+    return bytes(body)
+
+
 class GeminiClient:
     """Sends one prompt to Gemini and returns a validated `AISuggestion`.
 
@@ -76,7 +88,11 @@ class GeminiClient:
     ) -> None:
         if not _MODEL_NAME.match(model):
             raise ValueError("GEMINI_MODEL must be a plain model name such as 'gemini-flash-latest'.")
-        self._api_key = api_key or ""
+        key = (api_key or "").strip()
+        if key and not _API_KEY.match(key):
+            # Checked here because httpx would raise an error that carries the key itself.
+            raise ValueError("GEMINI_API_KEY contains characters an API key cannot have.")
+        self._api_key = key
         self.model = model
         self._url = "{}/{}:generateContent".format(API_ROOT, model)
         self._http = httpx.Client(timeout=timeout_seconds, transport=transport, follow_redirects=False)
@@ -90,21 +106,21 @@ class GeminiClient:
         if not self._api_key:
             raise AIUnavailable(NOT_CONFIGURED)
         try:
-            response = self._http.post(
+            with self._http.stream(
+                "POST",
                 self._url,
                 json=build_request_body(prompt),
                 headers={"x-goog-api-key": self._api_key},
-            )
+            ) as response:
+                if response.status_code != 200:
+                    raise AIUnavailable(SERVICE_ERROR)
+                body = _read_capped(response)
         except httpx.TimeoutException:
             raise AIUnavailable(TIMED_OUT) from None
         except httpx.HTTPError:
             raise AIUnavailable(NETWORK_ERROR) from None
-        if response.status_code != 200:
-            raise AIUnavailable(SERVICE_ERROR)
-        if len(response.content) > MAX_RESPONSE_BYTES:
-            raise AIUnavailable(INVALID_RESPONSE)
         try:
-            payload = response.json()
+            payload = json.loads(body)
         except ValueError:
             raise AIUnavailable(INVALID_RESPONSE) from None
         return parse_response(payload)
