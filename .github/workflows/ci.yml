@@ -13,7 +13,8 @@ permissions:
 jobs:
   test:
     name: Lint and test (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) has no Python 3.9 build; 24.04 has both versions.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
