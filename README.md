@@ -302,7 +302,7 @@ All settings come from environment variables. Never commit `.env`.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | empty | Optional. Empty means rules-only mode: no AI calls at all. Free key: https://aistudio.google.com/apikey |
-| `GEMINI_MODEL` | `gemini-flash-latest` | Gemini model name. |
+| `GEMINI_MODEL` | `gemini-flash-lite-latest` | Gemini model name. The lite model answers in about 2 seconds with no thinking step; `gemini-flash-latest` is a thinking model and often exceeded the 10-second timeout in testing (2026-12-05). |
 | `LLM_TIMEOUT_SECONDS` | `10` | Timeout for one AI call, after which the rules report is returned. |
 | `RATE_LIMIT_PER_MINUTE` | `30` | `POST /analyze` and `POST /triage` requests allowed per client IP per minute. |
 

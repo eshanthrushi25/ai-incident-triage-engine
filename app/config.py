@@ -40,7 +40,7 @@ def get_settings() -> Settings:
     """Build settings once per process."""
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest"),
         llm_timeout_seconds=_int_env("LLM_TIMEOUT_SECONDS", 10),
         rate_limit_per_minute=_int_env("RATE_LIMIT_PER_MINUTE", 30),
     )

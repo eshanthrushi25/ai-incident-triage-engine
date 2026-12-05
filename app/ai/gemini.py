@@ -91,12 +91,12 @@ class GeminiClient:
     def __init__(
         self,
         api_key: Optional[str],
-        model: str = "gemini-flash-latest",
+        model: str = "gemini-flash-lite-latest",
         timeout_seconds: float = 10.0,
         transport: Optional[httpx.BaseTransport] = None,
     ) -> None:
         if not _MODEL_NAME.match(model):
-            raise ValueError("GEMINI_MODEL must be a plain model name such as 'gemini-flash-latest'.")
+            raise ValueError("GEMINI_MODEL must be a plain model name such as 'gemini-flash-lite-latest'.")
         key = (api_key or "").strip()
         if key and not _API_KEY.match(key):
             # Checked here because httpx would raise an error that carries the key itself.
