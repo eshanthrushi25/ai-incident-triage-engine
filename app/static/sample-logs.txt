@@ -1,0 +1,48 @@
+2026-12-05T13:58:00.012Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T13:58:00.512Z DEBUG checkout     cache warm-up loaded 1204 keys in 88ms
+2026-12-05T13:58:05.004Z INFO  checkout     GET /api/cart/8812 200 23ms
+2026-12-05T13:58:10.013Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T13:58:30.441Z INFO  checkout     POST /api/checkout 200 142ms
+2026-12-05T13:59:00.100Z INFO  metrics      metrics flushed to collector (312 series)
+2026-12-05T13:59:10.013Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T13:59:44.902Z DEBUG checkout     gc pause 4ms heap=212MB
+2026-12-05T14:00:02.441Z INFO  deployer     Deployment checkout v2.14.0 rolled out (image checkout:2.14.0, 6 replicas)
+2026-12-05T14:00:03.002Z INFO  checkout     db pool settings loaded pool_size=5 max_overflow=0
+2026-12-05T14:00:10.013Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T14:01:10.013Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T14:02:31.118Z INFO  checkout     POST /api/checkout 200 911ms
+2026-12-05T14:02:58.640Z WARN  checkout     slow request POST /api/checkout took 8412ms
+2026-12-05T14:03:00.100Z INFO  metrics      metrics flushed to collector (318 series)
+2026-12-05T14:03:11.207Z ERROR checkout     Unhandled exception on POST /api/checkout request_id=9f1c2e1a-4b7d-4c1e-9a55-0d2f6b7e8a11
+Traceback (most recent call last):
+  File "/srv/checkout/db.py", line 88, in get_connection
+    return engine.connect()
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/pool/impl.py", line 157, in _do_get
+    raise exc.TimeoutError(
+sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-05T14:03:12.010Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T14:03:19.552Z ERROR checkout     Unhandled exception on POST /api/checkout request_id=1c0b7f3e-2d9a-4e8b-8f61-5a3c9d2e7b40
+Traceback (most recent call last):
+  File "/srv/checkout/db.py", line 88, in get_connection
+    return engine.connect()
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/pool/impl.py", line 157, in _do_get
+    raise exc.TimeoutError(
+sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-05T14:03:22.871Z WARN  checkout     slow request POST /api/checkout took 30012ms
+2026-12-05T14:03:27.090Z ERROR checkout     Unhandled exception on POST /api/checkout request_id=7e2d4a91-8c3b-4f0e-b6d2-1f9a8c7e5d32
+Traceback (most recent call last):
+  File "/srv/checkout/db.py", line 88, in get_connection
+    return engine.connect()
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/pool/impl.py", line 157, in _do_get
+    raise exc.TimeoutError(
+sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 30.00
+2026-12-05T14:03:30.000Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T14:03:40.881Z ERROR api-gateway  upstream checkout returned 503 Service Unavailable for POST /api/checkout upstream_time=30.004s
+2026-12-05T14:03:41.302Z ERROR api-gateway  upstream checkout returned 503 Service Unavailable for POST /api/checkout upstream_time=30.001s
+2026-12-05T14:03:45.775Z WARN  notifier     retrying email send to jane.doe@example.com after timeout (attempt 2)
+2026-12-05T14:04:02.120Z ERROR payments     payment authorisation failed for order 77812: upstream checkout timed out after 30s
+2026-12-05T14:04:10.013Z INFO  checkout     GET /healthz 200 1ms kube-probe/1.29
+2026-12-05T14:04:15.777Z WARN  kubelet      Readiness probe failed for checkout-7d9f8b6c5-x2kqp: HTTP probe failed with statuscode: 503
+2026-12-05T14:04:20.441Z ERROR api-gateway  upstream checkout returned 503 Service Unavailable for POST /api/checkout upstream_time=30.003s
+2026-12-05T14:04:30.100Z INFO  metrics      metrics flushed to collector (318 series)
+2026-12-05T14:04:31.009Z DEBUG checkout     gc pause 6ms heap=230MB

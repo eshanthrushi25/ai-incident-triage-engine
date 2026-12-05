@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.ai import GeminiClient
+from app.analysis import LogAnalysisRequest
 from app.config import get_settings
 from app.main import STATIC_DIR, create_app
 from app.models import IncidentReport, TriageResult, TriageSource
@@ -384,7 +385,7 @@ def test_script_never_uses_innerhtml_or_eval():
 
 def test_page_form_fields_match_the_api_model():
     page = parse_page(make_client().get("/").text)
-    assert {control.get("name") for control in page.controls} == set(IncidentReport.model_fields)
+    assert {control.get("name") for control in page.controls} == set(LogAnalysisRequest.model_fields)
 
 
 # --- The API key never shows up -----------------------------------------------------

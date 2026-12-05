@@ -12,10 +12,15 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
+from app.analysis.models import LogAnalysisRequest
 from app.models import IncidentReport
 from app.web.security import security_headers
 
-KNOWN_NAMES = frozenset(IncidentReport.model_fields) | {"body"}
+KNOWN_NAMES = (
+    frozenset(IncidentReport.model_fields)
+    | frozenset(LogAnalysisRequest.model_fields)
+    | {"body", "path", "runbook_id"}
+)
 UNKNOWN_FIELD = "(unknown field)"
 INTERNAL_ERROR = "Internal server error."
 

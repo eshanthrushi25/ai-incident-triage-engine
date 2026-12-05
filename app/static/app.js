@@ -1,9 +1,11 @@
 /*
- * Incident Triage page script.
+ * AI Incident Triage Engine page script.
  *
- * Security: every value from the server, including AI-written text, is put on
- * the page with textContent, never parsed as HTML, so it can never run as code.
- * The strict Content-Security-Policy blocks inline scripts as a second wall.
+ * Security: every value from the server, including AI-written text and log
+ * excerpts, is put on the page with textContent, never parsed as HTML, so it
+ * can never run as code. The strict Content-Security-Policy blocks inline
+ * scripts as a second wall. Runbook links are built from IDs the server
+ * checked against its library, and only ever point at /runbooks/.
  */
 (function () {
   "use strict";
@@ -15,31 +17,20 @@
     SEV4: "Low: no clear impact yet"
   };
   var FIELD_LABELS = {
-    title: "Title",
-    description: "Description",
+    logs: "Raw logs",
     service: "Service",
     environment: "Environment",
     users_affected: "Users affected",
-    recent_deploy: "Recent deploy",
-    reporter_role: "Reported by"
+    recent_deploy: "Recent deploy"
   };
-  var SOURCE_LABELS = { rules: "Rules only", "ai+rules": "AI + rules" };
-  var AI_PREFIX = "AI: ";
-  var EXAMPLE = {
-    title: "Checkout returns 500 errors",
-    description: "Since about 14:05 customers get HTTP 500 errors when they press Pay. " +
-      "Error rate on the checkout service jumped from 0.1% to 35% right after the 14:00 deploy.",
-    service: "checkout",
-    environment: "production",
-    reporter_role: "monitoring_alert",
-    users_affected: "2500",
-    recent_deploy: true
-  };
+  var SOURCE_LABELS = { rules: "Rules and runbooks only", "ai+rules": "AI + rules, checked against runbooks" };
+  var RUNBOOK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-  var form = document.getElementById("report-form");
+  var form = document.getElementById("analyze-form");
   var result = document.getElementById("result");
   var submitButton = document.getElementById("submit-button");
-  var exampleButton = document.getElementById("example-button");
+  var sampleButton = document.getElementById("sample-button");
+  var runbookList = document.getElementById("runbooks");
   var busy = false;
 
   /** Make an element with optional class and text. Text always goes in as textContent. */
@@ -54,13 +45,17 @@
     return document.getElementById(name);
   }
 
-  /** The report as JSON fields. Empty optional fields are left out. */
+  function runbookLink(runbookId, text) {
+    var link = make("a", "citation", text);
+    if (RUNBOOK_ID.test(String(runbookId))) link.href = "/runbooks/" + runbookId;
+    return link;
+  }
+
+  /** The request as JSON fields. Empty optional fields are left out. */
   function readForm() {
     var data = {
-      title: field("title").value.trim(),
-      description: field("description").value.trim(),
+      logs: field("logs").value,
       environment: field("environment").value,
-      reporter_role: field("reporter_role").value,
       recent_deploy: field("recent_deploy").checked
     };
     var service = field("service").value.trim();
@@ -85,7 +80,7 @@
     busy = isBusy;
     result.setAttribute("aria-busy", isBusy ? "true" : "false");
     submitButton.setAttribute("aria-disabled", isBusy ? "true" : "false");
-    submitButton.textContent = isBusy ? "Triaging…" : "Triage incident";
+    submitButton.textContent = isBusy ? "Analyzing…" : "Analyze logs";
   }
 
   function showMessage(text) {
@@ -103,7 +98,7 @@
     (Array.isArray(detail) ? detail : []).forEach(function (error) {
       var loc = Array.isArray(error.loc) ? error.loc : [];
       var name = loc.length > 1 ? String(loc[1]) : "";
-      var label = FIELD_LABELS[name] || "Report";
+      var label = FIELD_LABELS[name] || "Request";
       list.appendChild(make("li", null, label + ": " + String(error.msg || "Invalid value.")));
       var input = FIELD_LABELS[name] ? field(name) : null;
       if (input) {
@@ -128,7 +123,134 @@
     list.appendChild(make("dd", null, value));
   }
 
-  /** Draw a TriageResult. Only known severity values become CSS classes. */
+  function rootCauseSection(rootCause) {
+    var nodes = [make("h3", null, "Root cause"), make("p", "root-summary", rootCause.summary)];
+    var facts = make("dl", "facts");
+    if (rootCause.exception) fact(facts, "Exception", rootCause.exception);
+    if (rootCause.first_seen) fact(facts, "First seen", rootCause.first_seen);
+    fact(facts, "Confidence", Math.round(Number(rootCause.confidence) * 100) + "%");
+    if (rootCause.preceding_change) fact(facts, "Change just before", rootCause.preceding_change);
+    nodes.push(facts);
+    if ((rootCause.evidence || []).length) {
+      nodes.push(make("h4", null, "Evidence from the logs"));
+      var list = make("ul", "evidence");
+      rootCause.evidence.forEach(function (item) {
+        var entry = make("li");
+        entry.appendChild(make("span", "tag", item.anomaly_id + " · line " + item.line + " · " + item.level));
+        entry.appendChild(make("code", "excerpt", item.excerpt));
+        list.appendChild(entry);
+      });
+      nodes.push(list);
+    }
+    return nodes;
+  }
+
+  function checklistSection(items) {
+    var nodes = [make("h3", null, "Remediation checklist")];
+    if (!items.length) {
+      nodes.push(make("p", "placeholder", "No remediation steps: nothing abnormal was found in the logs."));
+      return nodes;
+    }
+    var list = make("ol", "steps checklist");
+    items.forEach(function (item) {
+      var entry = make("li");
+      entry.appendChild(make("p", "action", item.action));
+      var source = make("p", "source");
+      source.appendChild(document.createTextNode("Source: "));
+      source.appendChild(runbookLink(item.citation.runbook_id, item.citation.path + ", step " + item.citation.step));
+      source.appendChild(document.createTextNode(" (" + item.citation.runbook_title + ")"));
+      entry.appendChild(source);
+      if (item.note) {
+        var note = make("p", "note");
+        note.appendChild(make("span", "tag", "AI note"));
+        note.appendChild(document.createTextNode(item.note));
+        entry.appendChild(note);
+      }
+      list.appendChild(entry);
+    });
+    nodes.push(list);
+    return nodes;
+  }
+
+  function anomaliesSection(anomalies) {
+    var nodes = [make("h3", null, "Anomalies after noise filtering")];
+    if (!anomalies.length) {
+      nodes.push(make("p", "placeholder", "None found."));
+      return nodes;
+    }
+    var scroll = make("div", "table-scroll");
+    scroll.setAttribute("tabindex", "0");
+    scroll.setAttribute("role", "region");
+    scroll.setAttribute("aria-label", "Anomalies table");
+    var table = make("table", "anomalies");
+    table.appendChild(make("caption", null, "Repeated log lines are grouped. Highest ranked first."));
+    var head = make("tr");
+    ["ID", "Level", "Count", "First line", "Message"].forEach(function (name) {
+      var cell = make("th", null, name);
+      cell.setAttribute("scope", "col");
+      head.appendChild(cell);
+    });
+    var thead = make("thead");
+    thead.appendChild(head);
+    table.appendChild(thead);
+    var body = make("tbody");
+    anomalies.forEach(function (item) {
+      var row = make("tr");
+      var id = make("th", null, item.id);
+      id.setAttribute("scope", "row");
+      row.appendChild(id);
+      row.appendChild(make("td", null, item.change ? "CHANGE" : item.level));
+      row.appendChild(make("td", null, item.count));
+      row.appendChild(make("td", null, item.first_line));
+      row.appendChild(make("td", "message", item.exception_text || item.message));
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    scroll.appendChild(table);
+    nodes.push(scroll);
+    return nodes;
+  }
+
+  function noiseLine(noise) {
+    return "Read " + noise.total_lines + " lines (" + noise.log_records + " records). Dropped " +
+      noise.noise_records_dropped + " noise records and collapsed " + noise.duplicates_collapsed +
+      " repeats, leaving " + noise.anomalies_found + " anomalies.";
+  }
+
+  function jsonSection(data) {
+    var details = make("details", "json-report");
+    details.appendChild(make("summary", null, "Full JSON report (schema " + data.schema_version + ")"));
+    var text = JSON.stringify(data, null, 2);
+    var copy = make("button", "secondary copy-button", "Copy JSON");
+    copy.type = "button";
+    var status = make("span", "copy-status");
+    status.setAttribute("role", "status");
+    copy.addEventListener("click", function () {
+      if (!navigator.clipboard) {
+        status.textContent = "Copying is not available here: select the text instead.";
+        return;
+      }
+      navigator.clipboard.writeText(text).then(
+        function () { status.textContent = "Copied."; },
+        function () { status.textContent = "Could not copy: select the text instead."; }
+      );
+    });
+    details.appendChild(copy);
+    details.appendChild(status);
+    var pre = make("pre", "json", text);
+    pre.setAttribute("tabindex", "0");
+    details.appendChild(pre);
+    var link = make("a", null, "JSON Schema");
+    link.href = "/schema/incident-analysis.json";
+    var schema = make("p", "hint");
+    schema.appendChild(document.createTextNode("Every report follows the "));
+    schema.appendChild(link);
+    schema.appendChild(document.createTextNode("."));
+    details.appendChild(schema);
+    return details;
+  }
+
+  /** Draw an IncidentAnalysis. Only known severity values become CSS classes. */
   function showResult(data) {
     var nodes = [];
     var severity = SEVERITY_LABELS[data.severity] ? data.severity : "SEV4";
@@ -139,15 +261,17 @@
     nodes.push(summary);
 
     if (data.needs_human_review) {
-      nodes.push(make("p", "review", "A human should check this triage before acting on it."));
+      nodes.push(make("p", "review", "A human should check this report before acting on it."));
     }
 
     var facts = make("dl", "facts");
-    fact(facts, "Owning team", data.owning_team);
+    fact(facts, "Incident ID", data.incident_id);
     fact(facts, "Category", String(data.category).replace(/_/g, " "));
-    fact(facts, "Confidence", Math.round(Number(data.confidence) * 100) + "%");
     fact(facts, "Source", SOURCE_LABELS[data.source] || data.source);
     nodes.push(facts);
+
+    nodes = nodes.concat(rootCauseSection(data.root_cause));
+    nodes = nodes.concat(checklistSection(data.remediation_checklist || []));
 
     nodes.push(make("h3", null, "Escalation"));
     var flags = make("ul", "flags");
@@ -156,19 +280,8 @@
     flags.appendChild(yesNo("Update status page", data.update_status_page));
     nodes.push(flags);
 
-    nodes.push(make("h3", null, "First actions, in order"));
-    var steps = make("ol", "steps");
-    (data.first_actions || []).forEach(function (action) {
-      var text = String(action);
-      var item = make("li");
-      if (text.indexOf(AI_PREFIX) === 0) {
-        item.appendChild(make("span", "tag", "AI suggestion"));
-        text = text.slice(AI_PREFIX.length);
-      }
-      item.appendChild(document.createTextNode(text));
-      steps.appendChild(item);
-    });
-    nodes.push(steps);
+    nodes = nodes.concat(anomaliesSection(data.anomalies || []));
+    nodes.push(make("p", "hint", noiseLine(data.noise)));
 
     nodes.push(make("h3", null, "Why"));
     var reasons = make("ul", "reasons");
@@ -177,6 +290,7 @@
     });
     nodes.push(reasons);
 
+    nodes.push(jsonSection(data));
     show(nodes);
   }
 
@@ -188,7 +302,7 @@
 
   function handleResponse(response) {
     if (response.status === 429) return showMessage(retryMessage(response));
-    if (response.status === 413) return showMessage("The report is too large. Shorten the description and try again.");
+    if (response.status === 413) return showMessage("The logs are too large. Paste up to 200,000 characters and try again.");
     return response.json().then(
       function (body) {
         if (response.ok) return showResult(body);
@@ -201,14 +315,14 @@
     );
   }
 
-  function submitReport(event) {
+  function submitLogs(event) {
     event.preventDefault();
     if (busy) return;
     clearInvalid();
     if (!form.reportValidity()) return;
     setBusy(true);
-    show([make("p", "placeholder", "Triaging the report…")]);
-    fetch("/triage", {
+    show([make("p", "placeholder", "Filtering noise, matching runbooks and building the report…")]);
+    fetch("/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(readForm()),
@@ -226,16 +340,45 @@
       });
   }
 
-  function fillExample() {
-    Object.keys(EXAMPLE).forEach(function (name) {
-      var input = field(name);
-      if (input.type === "checkbox") input.checked = EXAMPLE[name];
-      else input.value = EXAMPLE[name];
-    });
-    clearInvalid();
-    field("title").focus();
+  function loadSample() {
+    fetch("/static/sample-logs.txt", { credentials: "same-origin" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("sample");
+        return response.text();
+      })
+      .then(function (text) {
+        field("logs").value = text;
+        field("service").value = "checkout";
+        clearInvalid();
+        field("logs").focus();
+      })
+      .catch(function () {
+        showMessage("Could not load the sample logs. Try again.");
+      });
   }
 
-  form.addEventListener("submit", submitReport);
-  exampleButton.addEventListener("click", fillExample);
+  function loadRunbooks() {
+    fetch("/runbooks", { headers: { Accept: "application/json" }, credentials: "same-origin" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("runbooks");
+        return response.json();
+      })
+      .then(function (items) {
+        var nodes = (Array.isArray(items) ? items : []).map(function (item) {
+          var entry = make("li");
+          entry.appendChild(runbookLink(item.id, item.title));
+          entry.appendChild(document.createTextNode(" (" + String(item.category).replace(/_/g, " ") + ", " +
+            item.steps + " steps)"));
+          return entry;
+        });
+        runbookList.replaceChildren.apply(runbookList, nodes);
+      })
+      .catch(function () {
+        runbookList.replaceChildren(make("li", "hint", "Could not load the runbook list."));
+      });
+  }
+
+  form.addEventListener("submit", submitLogs);
+  sampleButton.addEventListener("click", loadSample);
+  loadRunbooks();
 })();

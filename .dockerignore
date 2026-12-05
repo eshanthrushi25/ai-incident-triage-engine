@@ -1,0 +1,10 @@
+.venv
+.git
+.env*
+.gstack
+.claude
+__pycache__
+**/__pycache__
+.pytest_cache
+.DS_Store
+tests

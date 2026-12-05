@@ -60,6 +60,17 @@ class Category(str, Enum):
     APPLICATION = "application"
 
 
+class LogLevel(str, Enum):
+    """A log record's level after normalising the many spellings (WARN, warning, E, SEVERE...)."""
+
+    FATAL = "FATAL"
+    ERROR = "ERROR"
+    WARNING = "WARNING"
+    INFO = "INFO"
+    DEBUG = "DEBUG"
+    UNKNOWN = "UNKNOWN"
+
+
 class TriageSource(str, Enum):
     """What produced the result: the rules alone, or AI on top of the rules (step 3)."""
 

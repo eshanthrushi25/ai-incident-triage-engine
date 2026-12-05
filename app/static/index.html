@@ -3,67 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Paste an IT incident report and get a severity, the owning team and the first actions to take.">
+  <meta name="description" content="Paste raw, noisy logs. Get the root cause, a strict JSON incident report and a remediation checklist where every step cites a runbook.">
   <meta name="color-scheme" content="light dark">
-  <title>Incident Triage</title>
+  <title>AI Incident Triage Engine</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#title">Skip to the report form</a>
+  <a class="skip-link" href="#logs">Skip to the logs box</a>
 
   <header class="site-header">
     <div class="wrap">
-      <h1>Incident Triage</h1>
-      <p class="lede">Paste an incident report. Get a severity, the owning team and the first actions to take.</p>
+      <h1>AI Incident Triage Engine</h1>
+      <p class="lede">Paste raw, noisy logs. Get the root cause, a strict JSON incident report and a remediation checklist where every step cites a runbook.</p>
     </div>
   </header>
 
   <main class="wrap layout">
     <section class="card" aria-labelledby="form-heading">
-      <h2 id="form-heading">Incident report</h2>
-      <p class="hint">Title and description are required. Secrets and personal data are removed before any AI sees the report.</p>
+      <h2 id="form-heading">Logs</h2>
+      <p class="hint">Secrets and personal data are removed before any AI sees the logs. Nothing you paste is stored.</p>
 
-      <form id="report-form" action="/triage" method="post">
+      <form id="analyze-form" action="/analyze" method="post">
         <div class="field">
-          <label for="title">Title <span class="req">(required)</span></label>
-          <input id="title" name="title" type="text" required minlength="3" maxlength="200"
-                 autocomplete="off" spellcheck="true" aria-describedby="title-hint">
-          <p id="title-hint" class="hint">One line, for example “Checkout returns 500 errors”.</p>
-        </div>
-
-        <div class="field">
-          <label for="description">Description <span class="req">(required)</span></label>
-          <textarea id="description" name="description" rows="7" required minlength="10" maxlength="5000"
-                    spellcheck="true" aria-describedby="description-hint"></textarea>
-          <p id="description-hint" class="hint">What is happening: alert text, a user complaint or a log snippet. 10 to 5,000 characters.</p>
-        </div>
-
-        <div class="field">
-          <label for="service">Service</label>
-          <input id="service" name="service" type="text" maxlength="100" autocomplete="off"
-                 aria-describedby="service-hint">
-          <p id="service-hint" class="hint">Optional, for example “payments”.</p>
+          <label for="logs">Raw logs <span class="req">(required)</span></label>
+          <textarea id="logs" name="logs" class="logs-input" rows="14" required minlength="20" maxlength="200000"
+                    spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="logs-hint"></textarea>
+          <p id="logs-hint" class="hint">Application logs, stack traces, gateway or kubelet lines. 20 to 200,000 characters.</p>
         </div>
 
         <div class="field-row">
+          <div class="field">
+            <label for="service">Service</label>
+            <input id="service" name="service" type="text" maxlength="100" autocomplete="off"
+                   aria-describedby="service-hint">
+            <p id="service-hint" class="hint">Optional, for example “checkout”.</p>
+          </div>
+
           <div class="field">
             <label for="environment">Environment</label>
             <select id="environment" name="environment">
               <option value="production" selected>Production</option>
               <option value="staging">Staging</option>
               <option value="development">Development</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="reporter_role">Reported by</label>
-            <select id="reporter_role" name="reporter_role">
-              <option value="engineer" selected>Engineer</option>
-              <option value="support">Support</option>
-              <option value="customer">Customer</option>
-              <option value="monitoring_alert">Monitoring alert</option>
             </select>
           </div>
         </div>
@@ -81,23 +64,28 @@
         </div>
 
         <div class="actions">
-          <button type="submit" id="submit-button">Triage incident</button>
-          <button type="button" id="example-button" class="secondary">Fill in an example</button>
+          <button type="submit" id="submit-button">Analyze logs</button>
+          <button type="button" id="sample-button" class="secondary">Load sample logs</button>
         </div>
       </form>
+
+      <details class="runbook-list">
+        <summary>Runbooks the engine can cite</summary>
+        <ul id="runbooks"><li class="hint">Loading…</li></ul>
+      </details>
     </section>
 
     <section class="card" id="result-card" aria-labelledby="result-heading">
-      <h2 id="result-heading">Triage result</h2>
+      <h2 id="result-heading">Incident report</h2>
       <div id="result" aria-live="polite" aria-busy="false">
-        <p class="placeholder">Submit a report to see the severity, owning team and first actions here.</p>
+        <p class="placeholder">Analyze logs to see the root cause, the cited remediation checklist and the JSON report here.</p>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>Rules decide first; AI can only refine. Always use your own judgement on call.</p>
+      <p>Every step comes from a runbook and links to it. The AI can choose and explain steps, never write commands. Always use your own judgement on call.</p>
     </div>
   </footer>
 </body>

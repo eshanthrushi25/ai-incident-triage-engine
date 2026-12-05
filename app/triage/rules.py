@@ -102,6 +102,11 @@ CATEGORY_PATTERNS: Tuple[Tuple[Category, Pattern[str]], ...] = (
             r"replicas?",
             r"deadlocks?",
             r"connection pool(?: exhausted)?",
+            r"queue ?pool",
+            r"sqlalchemy",
+            r"psycopg2?",
+            r"hikari(?:pool|cp)?",
+            r"jdbc",
             r"too many connections",
             r"slow quer(?:y|ies)",
             r"query timeouts?",
@@ -489,14 +494,28 @@ def choose_category(
     match: CategoryMatch,
     recent_deploy: bool,
     ai_category: Optional[Category] = None,
+    runbook_category: Optional[Tuple[Category, str]] = None,
 ) -> Tuple[Category, str]:
     """Final category plus the reason for it (and so the owning team).
 
-    An AI suggestion only replaces a weak keyword match (no keywords, or a tie
-    it breaks). It can never move an incident into or out of 'security': only
-    security keywords decide that.
+    `runbook_category` is (category, runbook title) of the runbook that best
+    matches the root cause in raw logs. Runbook keywords are written for log
+    lines, so for logs they beat the generic keywords. An AI suggestion only
+    replaces a weak keyword match (no keywords, or a tie it breaks). Neither
+    can move an incident into or out of 'security': only security keywords
+    decide that.
     """
     category, reason = _keyword_category(match, recent_deploy)
+    if runbook_category is not None:
+        evidence, title = runbook_category
+        if evidence is not category and Category.SECURITY not in (evidence, category):
+            reason = (
+                "Category '{}' from the best-matching runbook ('{}'), which fits the root cause better than "
+                "the keywords ('{}'): owned by {}.".format(
+                    evidence.value, title, category.value, catalog.TEAM_BY_CATEGORY[evidence]
+                )
+            )
+            category = evidence
     if ai_category is None or ai_category is category:
         return category, reason
     if category is Category.SECURITY:
@@ -543,11 +562,16 @@ def assess_severity(
     tier: int,
     security_phrases: Tuple[str, ...],
     ai_severity: Optional[Severity] = None,
+    extra_floors: Sequence[Tuple[Severity, str]] = (),
 ) -> Tuple[Severity, List[str]]:
     """Severity from impact signals, user count, service tier, environment and security.
 
-    `ai_severity` can only raise the level. It is applied before the staging
-    cap and the security floor, so both still have the last word.
+    `extra_floors` are (minimum severity, reason) pairs from other evidence,
+    such as error counts in raw logs. They are applied with the impact
+    signals, so the tier raise, the staging cap and the security floor still
+    apply to them. `ai_severity` can only raise the level. It is applied
+    before the staging cap and the security floor, so both still have the
+    last word.
     """
     reasons: List[str] = []
     level = Severity.SEV4.level
@@ -556,6 +580,9 @@ def assess_severity(
         nonlocal level
         level = min(level, floor.level)
         reasons.append(why)
+
+    for floor, why in extra_floors:
+        at_least(floor, why)
 
     if signals.degradation and not signals.outage:
         at_least(Severity.SEV3, "Signs of degraded service ({}): at least SEV3.".format(_quote(signals.degradation)))
@@ -730,23 +757,29 @@ def triage(
     *,
     ai_severity: Optional[Severity] = None,
     ai_category: Optional[Category] = None,
+    extra_floors: Sequence[Tuple[Severity, str]] = (),
+    runbook_category: Optional[Tuple[Category, str]] = None,
 ) -> TriageResult:
     """Triage one incident report with the rules.
 
     `ai_severity` and `ai_category` are optional AI suggestions (see
     `app/triage/engine.py`). The rules decide how far to trust them, as
-    described in `assess_severity` and `choose_category`. Without them this is
-    the pure rules result.
+    described in `assess_severity` and `choose_category`. `extra_floors` are
+    severity minimums from other evidence (see `assess_severity`), and
+    `runbook_category` is the category of the best-matching runbook for raw
+    logs (see `choose_category`). Without them this is the pure rules result.
     """
     text = "{}\n{}".format(_normalise(report.title), _normalise(report.description))
 
     match = detect_category(report.title, report.description)
-    category, category_reason = choose_category(match, report.recent_deploy, ai_category)
+    category, category_reason = choose_category(match, report.recent_deploy, ai_category, runbook_category)
     security_phrases = match.phrases if category is Category.SECURITY else ()
     service, service_reason = resolve_service(report.service, text)
     signals = find_signals(text)
 
-    severity, severity_reasons = assess_severity(report, signals, service.tier, security_phrases, ai_severity)
+    severity, severity_reasons = assess_severity(
+        report, signals, service.tier, security_phrases, ai_severity, extra_floors
+    )
     page, notify, status_page, escalation_reasons = decide_escalation(
         severity, category, service.tier, report.environment
     )

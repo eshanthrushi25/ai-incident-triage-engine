@@ -1,0 +1,592 @@
+{
+  "$defs": {
+    "Category": {
+      "description": "What kind of failure this is. It decides the owning team and runbook.",
+      "enum": [
+        "database",
+        "network",
+        "authentication",
+        "deployment",
+        "performance",
+        "infrastructure",
+        "security",
+        "third_party",
+        "application"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "ChecklistItem": {
+      "additionalProperties": false,
+      "description": "One remediation step. `action` is the runbook text, copied verbatim.",
+      "properties": {
+        "action": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "chosen_by": {
+          "enum": [
+            "ai",
+            "rules"
+          ],
+          "title": "Chosen By",
+          "type": "string"
+        },
+        "citation": {
+          "$ref": "#/$defs/Citation"
+        },
+        "commands": {
+          "description": "Commands quoted in the step.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Commands",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why this step applies (AI, plain English).",
+          "title": "Note"
+        },
+        "order": {
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "order",
+        "action",
+        "citation",
+        "chosen_by"
+      ],
+      "title": "ChecklistItem",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "description": "The exact runbook step a remediation item comes from.",
+      "properties": {
+        "path": {
+          "pattern": "^runbooks/[a-z0-9-]+\\.md$",
+          "title": "Path",
+          "type": "string"
+        },
+        "runbook_id": {
+          "maxLength": 80,
+          "title": "Runbook Id",
+          "type": "string"
+        },
+        "runbook_title": {
+          "maxLength": 200,
+          "title": "Runbook Title",
+          "type": "string"
+        },
+        "step": {
+          "maximum": 99,
+          "minimum": 1,
+          "title": "Step",
+          "type": "integer"
+        },
+        "step_id": {
+          "examples": [
+            "db-connection-pool#2"
+          ],
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*#[1-9]\\d?$",
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "runbook_id",
+        "runbook_title",
+        "path",
+        "step"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A log anomaly that supports the root cause, with a redacted excerpt.",
+      "properties": {
+        "anomaly_id": {
+          "pattern": "^A\\d{1,2}$",
+          "title": "Anomaly Id",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 320,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/LogLevel"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "anomaly_id",
+        "line",
+        "level",
+        "excerpt"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "LogAnomaly": {
+      "additionalProperties": false,
+      "description": "A group of repeated log records that survived noise filtering. Text is redacted.",
+      "properties": {
+        "change": {
+          "description": "True for a deploy, rollout or config change event.",
+          "title": "Change",
+          "type": "boolean"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "exception": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exception"
+        },
+        "exception_text": {
+          "anyOf": [
+            {
+              "maxLength": 320,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exception Text"
+        },
+        "first_line": {
+          "minimum": 1,
+          "title": "First Line",
+          "type": "integer"
+        },
+        "first_seen": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Seen"
+        },
+        "id": {
+          "pattern": "^A\\d{1,2}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "last_line": {
+          "minimum": 1,
+          "title": "Last Line",
+          "type": "integer"
+        },
+        "last_seen": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Seen"
+        },
+        "level": {
+          "$ref": "#/$defs/LogLevel"
+        },
+        "message": {
+          "maxLength": 320,
+          "title": "Message",
+          "type": "string"
+        },
+        "stack_trace": {
+          "title": "Stack Trace",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "message",
+        "count",
+        "first_line",
+        "last_line",
+        "stack_trace",
+        "change"
+      ],
+      "title": "LogAnomaly",
+      "type": "object"
+    },
+    "LogLevel": {
+      "description": "A log record's level after normalising the many spellings (WARN, warning, E, SEVERE...).",
+      "enum": [
+        "FATAL",
+        "ERROR",
+        "WARNING",
+        "INFO",
+        "DEBUG",
+        "UNKNOWN"
+      ],
+      "title": "LogLevel",
+      "type": "string"
+    },
+    "NoiseReport": {
+      "additionalProperties": false,
+      "description": "How much of the input was noise.",
+      "properties": {
+        "anomalies_found": {
+          "minimum": 0,
+          "title": "Anomalies Found",
+          "type": "integer"
+        },
+        "duplicates_collapsed": {
+          "minimum": 0,
+          "title": "Duplicates Collapsed",
+          "type": "integer"
+        },
+        "level_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Level Counts",
+          "type": "object"
+        },
+        "lines_ignored": {
+          "description": "Lines past the read limit.",
+          "minimum": 0,
+          "title": "Lines Ignored",
+          "type": "integer"
+        },
+        "log_records": {
+          "minimum": 0,
+          "title": "Log Records",
+          "type": "integer"
+        },
+        "noise_records_dropped": {
+          "minimum": 0,
+          "title": "Noise Records Dropped",
+          "type": "integer"
+        },
+        "total_lines": {
+          "minimum": 0,
+          "title": "Total Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_lines",
+        "lines_ignored",
+        "log_records",
+        "noise_records_dropped",
+        "duplicates_collapsed",
+        "anomalies_found",
+        "level_counts"
+      ],
+      "title": "NoiseReport",
+      "type": "object"
+    },
+    "RootCause": {
+      "additionalProperties": false,
+      "description": "The most likely cause, how it connects to the other anomalies, and the evidence.",
+      "properties": {
+        "anomaly_id": {
+          "anyOf": [
+            {
+              "pattern": "^A\\d{1,2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anomaly Id"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "maxItems": 6,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "exception": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exception"
+        },
+        "first_seen": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Seen"
+        },
+        "preceding_change": {
+          "anyOf": [
+            {
+              "maxLength": 360,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A deploy or config change logged just before.",
+          "title": "Preceding Change"
+        },
+        "summary": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "symptoms": {
+          "description": "Anomaly IDs that look like effects.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Symptoms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "summary",
+        "confidence"
+      ],
+      "title": "RootCause",
+      "type": "object"
+    },
+    "RunbookMatch": {
+      "additionalProperties": false,
+      "description": "A runbook retrieved for this incident and why it matched.",
+      "properties": {
+        "matched_terms": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Matched Terms",
+          "type": "array"
+        },
+        "path": {
+          "pattern": "^runbooks/[a-z0-9-]+\\.md$",
+          "title": "Path",
+          "type": "string"
+        },
+        "runbook_id": {
+          "maxLength": 80,
+          "title": "Runbook Id",
+          "type": "string"
+        },
+        "score": {
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "title": {
+          "maxLength": 200,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "runbook_id",
+        "title",
+        "path",
+        "score"
+      ],
+      "title": "RunbookMatch",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "Incident severity. SEV1 is the most severe.",
+      "enum": [
+        "SEV1",
+        "SEV2",
+        "SEV3",
+        "SEV4"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "TriageSource": {
+      "description": "What produced the result: the rules alone, or AI on top of the rules (step 3).",
+      "enum": [
+        "rules",
+        "ai+rules"
+      ],
+      "title": "TriageSource",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The strict JSON incident report: root cause, cited checklist, severity and owner.",
+  "properties": {
+    "anomalies": {
+      "items": {
+        "$ref": "#/$defs/LogAnomaly"
+      },
+      "maxItems": 10,
+      "title": "Anomalies",
+      "type": "array"
+    },
+    "category": {
+      "$ref": "#/$defs/Category"
+    },
+    "incident_id": {
+      "description": "Stable: same logs, same ID.",
+      "pattern": "^inc-[0-9a-f]{12}$",
+      "title": "Incident Id",
+      "type": "string"
+    },
+    "needs_human_review": {
+      "title": "Needs Human Review",
+      "type": "boolean"
+    },
+    "noise": {
+      "$ref": "#/$defs/NoiseReport"
+    },
+    "notify_stakeholders": {
+      "title": "Notify Stakeholders",
+      "type": "boolean"
+    },
+    "owning_team": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Owning Team",
+      "type": "string"
+    },
+    "page_oncall": {
+      "title": "Page Oncall",
+      "type": "boolean"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "remediation_checklist": {
+      "items": {
+        "$ref": "#/$defs/ChecklistItem"
+      },
+      "maxItems": 8,
+      "title": "Remediation Checklist",
+      "type": "array"
+    },
+    "root_cause": {
+      "$ref": "#/$defs/RootCause"
+    },
+    "runbooks_consulted": {
+      "items": {
+        "$ref": "#/$defs/RunbookMatch"
+      },
+      "maxItems": 3,
+      "title": "Runbooks Consulted",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "incident-analysis/v1",
+      "default": "incident-analysis/v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "source": {
+      "$ref": "#/$defs/TriageSource"
+    },
+    "update_status_page": {
+      "title": "Update Status Page",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "incident_id",
+    "severity",
+    "category",
+    "owning_team",
+    "root_cause",
+    "remediation_checklist",
+    "anomalies",
+    "runbooks_consulted",
+    "noise",
+    "page_oncall",
+    "notify_stakeholders",
+    "update_status_page",
+    "needs_human_review",
+    "reasons",
+    "source"
+  ],
+  "title": "IncidentAnalysis",
+  "type": "object"
+}
