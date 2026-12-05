@@ -169,7 +169,9 @@ def test_ai_cannot_move_a_security_incident_away_from_security():
 
 def test_ai_actions_are_appended_marked_and_deduplicated():
     rules_actions = triage(report(**SEARCH_SLOW)).first_actions
-    ai = FakeAI(extra_actions=["Check the search index size.", rules_actions[0].upper(), "Check the search index size!"])
+    ai = FakeAI(
+        extra_actions=["Check the search index size.", rules_actions[0].upper(), "Check the search index size!"]
+    )
     result = triage_incident(report(**SEARCH_SLOW), ai)
     assert result.first_actions[: len(rules_actions)] == rules_actions
     assert result.first_actions[len(rules_actions):] == [AI_ACTION_PREFIX + "Check the search index size."]
@@ -195,7 +197,10 @@ def _raise_timeout(request: httpx.Request) -> httpx.Response:
     [
         (_raise_timeout, "timed out"),
         (lambda r: httpx.Response(500, json={"error": {"message": "key " + KEY + " rejected"}}), "service error"),
-        (lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "{oops"}]}}]}), "invalid response"),
+        (
+            lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "{oops"}]}}]}),
+            "invalid response",
+        ),
         (
             lambda r: httpx.Response(
                 200, json={"candidates": [{"content": {"parts": [{"text": json.dumps({"severity": "LOW"})}]}}]}

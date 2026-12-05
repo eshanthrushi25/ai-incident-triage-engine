@@ -119,7 +119,8 @@ def test_node_trace_is_detected():
 def test_json_log_lines_are_read():
     line = (
         '{"time": "2026-12-05T14:00:00Z", "level": "error", "msg": "payment failed", '
-        '"stack_trace": "Traceback (most recent call last):\\n  File \\"/app/pay.py\\", line 3, in pay\\nValueError: bad"}'
+        '"stack_trace": "Traceback (most recent call last):\\n  '
+        'File \\"/app/pay.py\\", line 3, in pay\\nValueError: bad"}'
     )
     anomaly = only(line)
     assert anomaly.level is LogLevel.ERROR
@@ -201,7 +202,10 @@ def test_change_events_are_kept_for_correlation():
 
 def test_repeats_collapse_with_count_and_line_range():
     text = "\n".join(
-        "2026-12-05T14:00:0{}Z ERROR order {} failed for user 9f1c2e1a-4b7d-4c1e-9a55-0d2f6b7e8a1{} from 10.0.0.{}".format(
+        (
+            "2026-12-05T14:00:0{}Z ERROR order {} failed for user "
+            "9f1c2e1a-4b7d-4c1e-9a55-0d2f6b7e8a1{} from 10.0.0.{}"
+        ).format(
             i, 1000 + i, i, i
         )
         for i in range(5)

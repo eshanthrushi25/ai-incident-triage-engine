@@ -96,7 +96,9 @@ class RootCause(BaseModel):
     anomaly_id: Optional[str] = Field(None, pattern=r"^A\d{1,2}$")
     exception: Optional[str] = Field(None, max_length=160)
     first_seen: Optional[str] = Field(None, max_length=40)
-    preceding_change: Optional[str] = Field(None, max_length=360, description="A deploy or config change logged just before.")
+    preceding_change: Optional[str] = Field(
+        None, max_length=360, description="A deploy or config change logged just before."
+    )
     symptoms: List[str] = Field(default_factory=list, max_length=10, description="Anomaly IDs that look like effects.")
     evidence: List[Evidence] = Field(default_factory=list, max_length=6)
     confidence: float = Field(..., ge=0.0, le=1.0)

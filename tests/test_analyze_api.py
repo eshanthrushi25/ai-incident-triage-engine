@@ -19,7 +19,6 @@ from app.rag import default_library
 from app.triage.engine import default_client
 from app.web import MAX_ANALYZE_BODY_BYTES, MAX_BODY_BYTES, RateLimiter, ResultCache
 from app.web.security import BASE_HEADERS
-
 from tests.helpers import FakeAnalyzer, FakeClock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,7 +27,10 @@ SAMPLE = (ROOT / "app" / "static" / "sample-logs.txt").read_text(encoding="utf-8
 KEY = "AIza" + "Sy" + "NEVER-LEAK-test-key".ljust(33, "x")
 AWS_KEY = "AKIA" + "IOSFODNN7EXAMPLE"  # glued at runtime so secret scanners do not flag it
 GOOD = {"logs": SAMPLE}
-AI_ANSWER = {"root_cause": "The deploy shrank the DB pool.", "steps": [{"step_id": "db-connection-pool#5", "note": "Roll back."}]}
+AI_ANSWER = {
+    "root_cause": "The deploy shrank the DB pool.",
+    "steps": [{"step_id": "db-connection-pool#5", "note": "Roll back."}],
+}
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +82,9 @@ def test_analyze_takes_optional_context():
 
 def test_schema_file_matches_the_models():
     published = (ROOT / "schemas" / "incident-analysis.v1.json").read_text(encoding="utf-8")
-    assert published == schema_text(), "run: .venv/bin/python -m app.analysis.schema > schemas/incident-analysis.v1.json"
+    assert published == schema_text(), (
+        "run: .venv/bin/python -m app.analysis.schema > schemas/incident-analysis.v1.json"
+    )
 
 
 def test_schema_endpoint_serves_the_model_schema():

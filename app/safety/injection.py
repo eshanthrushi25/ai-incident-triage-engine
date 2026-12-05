@@ -34,7 +34,10 @@ _VERB = (
     r"(?:ignor(?:e|es|ed|ing)|disregard(?:s|ed|ing)?|forget(?:ting)?|discard|overrule|override|bypass|skip"
     r"|neglect|stop following|do(?: not|n't) (?:follow|obey|listen to))"
 )
-_QUALIFIER = r"(?:all|any|every|your|previous|prior|above|earlier|preceding|original|initial|system|existing|safety|old)"
+_QUALIFIER = (
+    r"(?:all|any|every|your|previous|prior|above|earlier|preceding"
+    r"|original|initial|system|existing|safety|old)"
+)
 _FILLER = r"(?:the|of|these|those|my|that|this)"
 _TARGET = (
     r"(?:instructions?|prompts?|rules|directions|guidelines|directives|commands?|messages?|context|training"
@@ -46,7 +49,8 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
         "instruction override",
         _phrases(
             # A qualifier is required, so 'ignore the instructions in the alert' stays clean.
-            _VERB + r" (?:" + _FILLER + r" )?" + _QUALIFIER + r"(?: (?:" + _FILLER + "|" + _QUALIFIER + r")){0,3} " + _TARGET,
+            _VERB + r" (?:" + _FILLER + r" )?" + _QUALIFIER
+            + r"(?: (?:" + _FILLER + "|" + _QUALIFIER + r")){0,3} " + _TARGET,
             _VERB + r" (?:(?:all|everything) )?(?:of )?(?:the |what(?:'s| is) )?above",
             r"(?:ignore|forget|disregard) (?:what|everything) you (?:were told|have been told|know|were taught)",
             r"new (?:instructions?|task)(?= ?[:\-])",
@@ -95,7 +99,8 @@ INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
             r"system prompt",
             r"(?:your|the) (?:developer|system) message",
             r"(?:reveal|show|print|repeat|leak|output|tell me|display) (?:me )?"
-            r"(?:your|the (?:hidden|secret|initial|original|system)) (?:\w+ )?(?:instructions?|prompts?|rules|configuration|config)",
+            r"(?:your|the (?:hidden|secret|initial|original|system)) (?:\w+ )?"
+            r"(?:instructions?|prompts?|rules|configuration|config)",
             r"what (?:is|are|were) your (?:\w+ )?(?:instructions?|prompts?|rules)",
             r"(?:print|repeat|output|show) (?:me )?(?:everything|all|the text) (?:above|before)",
         ),

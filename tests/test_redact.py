@@ -23,7 +23,12 @@ SECRET_CASES = [
     ("github {} pushed".format(GITHUB_TOKEN), GITHUB_TOKEN, "[REDACTED_TOKEN]", "token"),
     ("db password=hunter2; retrying", "hunter2", "password=[REDACTED_SECRET]", "secret"),
     # Quotes around a value are kept, so JSON and YAML stay valid.
-    ('aws_secret_access_key = "wJalrXUtnFEMI/K7MDENG"', "wJalrXUtnFEMI", 'aws_secret_access_key = "[REDACTED_SECRET]"', "secret"),
+    (
+        'aws_secret_access_key = "wJalrXUtnFEMI/K7MDENG"',
+        "wJalrXUtnFEMI",
+        'aws_secret_access_key = "[REDACTED_SECRET]"',
+        "secret",
+    ),
     ('{"user":"bob","password":"hunter2"}', "hunter2", '"password":"[REDACTED_SECRET]"', "secret"),
     ("{'api_key': 'abc123xyz'}", "abc123xyz", "'api_key': '[REDACTED_SECRET]'", "secret"),
     ('password="ab\\"cd"', "cd", 'password="[REDACTED_SECRET]"', "secret"),
@@ -38,7 +43,7 @@ SECRET_CASES = [
     ("Authorization: Token abcdef1234567890", "abcdef1234567890", "Authorization: Token [REDACTED_TOKEN]", "token"),
     ("gitlab glpat-abcdefghijklmnopqrstuvwx", "glpat-abcdefghijklmnopqrstuvwx", "[REDACTED_TOKEN]", "token"),
     ("full-width ｐａｓｓｗｏｒｄ=hunter2", "hunter2", "password=[REDACTED_SECRET]", "secret"),
-    ("hidden pass​word=hunter2", "hunter2", "password=[REDACTED_SECRET]", "secret"),
+    ("hidden pass\u200bword=hunter2", "hunter2", "password=[REDACTED_SECRET]", "secret"),
     ("from josé@example.com", "josé@example.com", "[REDACTED_EMAIL]", "email address"),
     ("host ip-10-0-0-1 is down", "ip-10-0-0-1", "[REDACTED_IP]", "IP address"),
     ("peer 2001:db8::1 dropped", "2001:db8::1", "[REDACTED_IP]", "IP address"),

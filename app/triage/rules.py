@@ -52,8 +52,9 @@ def _phrases(*patterns: str) -> Pattern[str]:
 # Order matters: on a tied score the earlier category wins. APPLICATION is last
 # because its words ("error", "bug") are the most generic.
 
+# A regex of words about secrets, not a secret, hence the S105 noqa.
 _SECRET = (
-    r"(?:credentials?|passwords?|secrets?|api keys?|access keys?|private keys?|tokens?"
+    r"(?:credentials?|passwords?|secrets?|api keys?|access keys?|private keys?|tokens?"  # noqa: S105
     r"|customer data|personal data|pii|accounts?)"
 )
 
@@ -635,9 +636,8 @@ def assess_severity(
 
     if ai_severity is not None and ai_severity.level > level:
         reasons.append(
-            "The AI suggested {}, but the rules set a floor of SEV{}: the AI can raise severity, never lower it.".format(
-                ai_severity.value, level
-            )
+            "The AI suggested {}, but the rules set a floor of SEV{}: "
+            "the AI can raise severity, never lower it.".format(ai_severity.value, level)
         )
 
     return Severity.from_level(level), reasons
@@ -674,7 +674,9 @@ def decide_escalation(
     if status_page:
         reasons.append("Customers are likely affected in production: update the status page.")
     elif urgent and is_security:
-        reasons.append("Security incident: status page wording is agreed with the security team, not posted automatically.")
+        reasons.append(
+            "Security incident: status page wording is agreed with the security team, not posted automatically."
+        )
     return page, notify, status_page, reasons
 
 

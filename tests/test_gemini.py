@@ -3,8 +3,7 @@ import json
 import httpx
 import pytest
 
-from app.ai import AISuggestion, AIUnavailable, GeminiClient
-from app.ai import gemini
+from app.ai import AISuggestion, AIUnavailable, GeminiClient, gemini
 from app.ai.suggestion import MAX_ACTION_CHARS, RESPONSE_SCHEMA
 from app.models import Category, Severity
 

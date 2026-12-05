@@ -185,14 +185,38 @@ def test_recent_deploy_without_keywords_means_deployment():
     "title, description, expected",
     [
         ("Postgres replication lag growing", "Replica is 20 minutes behind the primary database.", Category.DATABASE),
-        ("DNS lookups failing for api.example.com", "Clients get NXDOMAIN when resolving our API host.", Category.NETWORK),
-        ("SSO login loop", "Users are sent back to the sign in page after entering their password.", Category.AUTHENTICATION),
+        (
+            "DNS lookups failing for api.example.com",
+            "Clients get NXDOMAIN when resolving our API host.",
+            Category.NETWORK,
+        ),
+        (
+            "SSO login loop",
+            "Users are sent back to the sign in page after entering their password.",
+            Category.AUTHENTICATION,
+        ),
         ("Release 4.2 rollout stuck", "The deploy pipeline has been stuck at 50% for an hour.", Category.DEPLOYMENT),
         ("API latency high", "p99 response time went from 200ms to 3 seconds.", Category.PERFORMANCE),
-        ("Kubernetes pods in CrashLoopBackOff", "Several nodes report disk full and pods keep restarting.", Category.INFRASTRUCTURE),
-        ("Stripe webhooks failing", "Payment confirmations from Stripe are not arriving; their API returns errors.", Category.THIRD_PARTY),
-        ("NullPointerException in order service", "The order page throws a NullPointerException with a stack trace.", Category.APPLICATION),
-        ("Possible data breach", "Customer records may have been exfiltrated through unauthorized access.", Category.SECURITY),
+        (
+            "Kubernetes pods in CrashLoopBackOff",
+            "Several nodes report disk full and pods keep restarting.",
+            Category.INFRASTRUCTURE,
+        ),
+        (
+            "Stripe webhooks failing",
+            "Payment confirmations from Stripe are not arriving; their API returns errors.",
+            Category.THIRD_PARTY,
+        ),
+        (
+            "NullPointerException in order service",
+            "The order page throws a NullPointerException with a stack trace.",
+            Category.APPLICATION,
+        ),
+        (
+            "Possible data breach",
+            "Customer records may have been exfiltrated through unauthorized access.",
+            Category.SECURITY,
+        ),
     ],
 )
 def test_category_detection(title, description, expected):

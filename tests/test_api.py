@@ -12,11 +12,10 @@ from app.ai import GeminiClient
 from app.analysis import LogAnalysisRequest
 from app.config import get_settings
 from app.main import STATIC_DIR, create_app
-from app.models import IncidentReport, TriageResult, TriageSource
+from app.models import TriageResult, TriageSource
 from app.triage.engine import AI_OFF, default_client
 from app.web import MAX_BODY_BYTES, RateLimiter, ResultCache
 from app.web.security import BASE_HEADERS
-
 from tests.helpers import CountingAI, DownAI, FakeClock
 
 KEY = "test-key-NEVER-LEAK-789"

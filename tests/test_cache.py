@@ -3,7 +3,6 @@ import pytest
 from app.models import IncidentReport, TriageResult, TriageSource
 from app.triage import triage
 from app.web import ResultCache, cache_key
-
 from tests.helpers import FakeClock
 
 REPORT = dict(title="Checkout is down", description="Customers get 500 errors when they try to pay.")

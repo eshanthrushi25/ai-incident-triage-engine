@@ -211,9 +211,7 @@ def starts_record(line: str) -> bool:
     """True if `line` begins a new log record rather than continuing the one above."""
     if not line or line[0].isspace():
         return False
-    if _CONTINUATION.match(line):
-        return False
-    return True
+    return not _CONTINUATION.match(line)
 
 
 def split_records(lines: Sequence[str]) -> List[_Record]:

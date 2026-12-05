@@ -3,7 +3,6 @@ import threading
 import pytest
 
 from app.web import RateLimiter
-
 from tests.helpers import FakeClock
 
 
