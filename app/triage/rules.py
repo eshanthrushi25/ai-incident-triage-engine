@@ -32,6 +32,8 @@ from app.triage.patterns import BENIGN_DOWN, CATEGORY_PATTERNS, DATA_LOSS, DEGRA
 
 # Below this confidence a human should check the result.
 LOW_CONFIDENCE = 0.6
+# This many distinct category phrases count as a strong keyword match.
+STRONG_MATCH = 3
 
 # (minimum users affected, severity floor), checked from the top.
 USER_THRESHOLDS: Tuple[Tuple[int, Severity], ...] = (
@@ -349,7 +351,7 @@ def decide_escalation(
     environment: Environment,
 ) -> Tuple[bool, bool, bool, List[str]]:
     """Who to wake up and who to tell: (page_oncall, notify_stakeholders, update_status_page, reasons)."""
-    urgent = severity.level <= 2
+    urgent = severity.level <= Severity.SEV2.level
     is_security = category is Category.SECURITY
     page = urgent
     notify = severity is Severity.SEV1 or (
@@ -394,7 +396,7 @@ def plan_first_actions(
     if category is Category.SECURITY:
         # The security runbook starts with a private channel, so skip the public one.
         actions.extend(runbook)
-    elif severity.level <= 2:
+    elif severity.level <= Severity.SEV2.level:
         actions.append(catalog.DECLARE_INCIDENT)
     if recent_deploy:
         actions.append(catalog.CONSIDER_ROLLBACK)
@@ -421,7 +423,7 @@ def score_confidence(
     if match.score == 0:
         score -= 0.2
         notes.append("no category keywords")
-    elif match.score >= 3:
+    elif match.score >= STRONG_MATCH:
         score += 0.2
         notes.append("strong category keywords")
     else:

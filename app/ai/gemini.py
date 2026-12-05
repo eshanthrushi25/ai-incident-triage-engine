@@ -11,6 +11,7 @@ Security rules this file keeps:
 
 import json
 import re
+from http import HTTPStatus
 from typing import Any, Dict, Optional, Type, TypeVar
 
 import httpx
@@ -39,6 +40,7 @@ class AIUnavailable(Exception):
     """AI enrichment failed. `reason` is one of the fixed phrases above, never error details."""
 
     def __init__(self, reason: str) -> None:
+        """Keep the fixed reason phrase so callers can show it without leaking details."""
         super().__init__(reason)
         self.reason = reason
 
@@ -95,6 +97,10 @@ class GeminiClient:
         timeout_seconds: float = 10.0,
         transport: Optional[httpx.BaseTransport] = None,
     ) -> None:
+        """Check the model name and key format, then open one reusable HTTP client.
+
+        Raises ValueError for a malformed model name or key, without echoing the key.
+        """
         if not _MODEL_NAME.match(model):
             raise ValueError("GEMINI_MODEL must be a plain model name such as 'gemini-flash-lite-latest'.")
         key = (api_key or "").strip()
@@ -134,7 +140,7 @@ class GeminiClient:
                 json=body,
                 headers={"x-goog-api-key": self._api_key},
             ) as response:
-                if response.status_code != 200:
+                if response.status_code != HTTPStatus.OK:
                     raise AIUnavailable(SERVICE_ERROR)
                 raw = _read_capped(response)
         except httpx.TimeoutException:

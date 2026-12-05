@@ -47,6 +47,7 @@ class ResultCache:
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         clock: Clock = time.monotonic,
     ) -> None:
+        """An empty cache. Pass `clock` in tests to control expiry without sleeping."""
         if max_entries < 1 or ttl_seconds <= 0:
             raise ValueError("max_entries and ttl_seconds must be positive.")
         self.max_entries = max_entries

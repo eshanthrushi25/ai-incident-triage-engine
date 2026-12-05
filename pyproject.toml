@@ -8,13 +8,25 @@ extend-exclude = [".gstack", ".claude"]
 
 [tool.ruff.lint]
 # F pyflakes, E/W pycodestyle, I import order, B bugbear, SIM simplify,
-# S bandit security checks, PLE pylint errors.
+# S bandit security checks, PLE pylint errors, D1 missing docstrings,
+# C901 cyclomatic complexity, PLR09xx function size, PLR2004 magic numbers.
 # The "UP" modernise rules stay off on purpose: the code keeps typing.Optional/List
 # and str.format so it reads the same on Python 3.9 and 3.12.
-select = ["F", "E", "W", "I", "B", "SIM", "S", "PLE"]
+select = [
+    "F", "E", "W", "I", "B", "SIM", "S", "PLE", "D1", "C901",
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",
+]
 # SIM905: the stopword list reads better as one string than as a 60-item list.
 ignore = ["SIM905"]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+# The rules functions take the report plus up to five pieces of evidence.
+max-args = 6
+
 [tool.ruff.lint.per-file-ignores]
-# Tests use assert and fake secrets on purpose.
-"tests/*" = ["S101", "S105", "S106"]
+# Tests use assert, fake secrets and literal expected values on purpose,
+# and test names already say what each test checks.
+"tests/*" = ["S101", "S105", "S106", "PLR2004", "D1"]

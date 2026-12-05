@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
 
+# Most proxy hops the app will trust in X-Forwarded-For.
+MAX_PROXY_HOPS = 5
+
 
 def _int_env(name: str, default: int) -> int:
     """Read a positive integer env var, falling back to `default` if unset or invalid."""
@@ -21,9 +24,9 @@ def _int_env(name: str, default: int) -> int:
 
 
 def _hops_env(name: str) -> int:
-    """Read a proxy hop count from 0 to 5. Anything else, including unset, means 0: trust no proxy."""
+    """Read a proxy hop count from 0 to MAX_PROXY_HOPS. Anything else, including unset, means 0: trust no proxy."""
     raw = os.getenv(name, "").strip()
-    return int(raw) if raw.isdigit() and int(raw) <= 5 else 0
+    return int(raw) if raw.isdigit() and int(raw) <= MAX_PROXY_HOPS else 0
 
 
 @dataclass(frozen=True)

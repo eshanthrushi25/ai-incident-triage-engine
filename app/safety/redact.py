@@ -33,6 +33,11 @@ _KEY_PARTS = re.compile(r"[_.\-]+")
 _PHONE_GROUPS = re.compile(r"[ .\-()+]+")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _YEAR_FIRST = re.compile(r"(?:19|20)\d\d[ .-]")
+# Phone numbers have 10 to 15 digits (E.164 allows at most 15).
+_PHONE_MIN_DIGITS = 10
+_PHONE_MAX_DIGITS = 15
+# A full IPv6 address without "::" has eight groups, so seven colons.
+_IPV6_FULL_COLONS = 7
 
 
 def _digits(text: str) -> str:
@@ -46,9 +51,9 @@ def _passes_luhn(number: str) -> bool:
     for index, ch in enumerate(reversed(number)):
         digit = int(ch)
         if index % 2 == 1:
-            digit = digit * 2 - 9 if digit > 4 else digit * 2
+            digit = digit * 2 - 9 if digit > 4 else digit * 2  # noqa: PLR2004 - Luhn doubling step
         total += digit
-    return total % 10 == 0
+    return total % 10 == 0  # noqa: PLR2004 - Luhn checksum is mod 10
 
 
 def _is_secret_key(key: str) -> bool:
@@ -94,7 +99,7 @@ def _ipv4(match: Match[str]) -> Optional[str]:
 def _ipv6(match: Match[str]) -> Optional[str]:
     """Redact real IPv6 addresses; skip times (12:30:45), MACs and 'abc::def' style names."""
     text = match.group(0)
-    if not any(ch.isdigit() for ch in text) or ("::" not in text and text.count(":") != 7):
+    if not any(ch.isdigit() for ch in text) or ("::" not in text and text.count(":") != _IPV6_FULL_COLONS):
         return None
     try:
         ipaddress.IPv6Address(text)
@@ -119,14 +124,14 @@ def _phone(match: Match[str]) -> Optional[str]:
     """
     text = match.group(0)
     digits = _digits(text)
-    if not 10 <= len(digits) <= 15 or _DATE.search(text) or _YEAR_FIRST.match(text):
+    if not _PHONE_MIN_DIGITS <= len(digits) <= _PHONE_MAX_DIGITS or _DATE.search(text) or _YEAR_FIRST.match(text):
         return None
     groups = [group for group in _PHONE_GROUPS.split(text) if group]
     if any(len(group) == 1 for group in groups[1:]):
         return None
     if text.startswith(("+", "(", "00")) or len(digits) != len(text):
         return "[REDACTED_PHONE]"
-    if len(digits) == 10 and digits[0] in "23456789":
+    if len(digits) == _PHONE_MIN_DIGITS and digits[0] in "23456789":
         return "[REDACTED_PHONE]"
     return None
 

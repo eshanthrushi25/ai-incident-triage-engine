@@ -42,6 +42,7 @@ class RateLimiter:
         max_clients: int = DEFAULT_MAX_CLIENTS,
         clock: Clock = time.monotonic,
     ) -> None:
+        """Allow `limit` requests per client per window, tracking at most `max_clients` clients."""
         if limit < 1 or window_seconds <= 0 or max_clients < 1:
             raise ValueError("limit, window_seconds and max_clients must be positive.")
         self.limit = limit

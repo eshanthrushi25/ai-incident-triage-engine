@@ -55,6 +55,7 @@ class RunbookRetriever:
     """A BM25 index over a runbook library."""
 
     def __init__(self, library: RunbookLibrary, k1: float = 1.5, b: float = 0.75) -> None:
+        """Index every runbook. `k1` and `b` are the usual BM25 term-frequency and length weights."""
         self.library = library
         self.k1 = k1
         self.b = b

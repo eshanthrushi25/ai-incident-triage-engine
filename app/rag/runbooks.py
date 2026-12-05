@@ -150,6 +150,7 @@ class RunbookLibrary:
     """All runbooks, with lookups by runbook ID and by step ID."""
 
     def __init__(self, runbooks: Sequence[Runbook]) -> None:
+        """Index the runbooks by ID and their steps by step ID. Raises RunbookError on a duplicate ID."""
         ordered = sorted(runbooks, key=lambda r: r.id)
         self._by_id: Dict[str, Runbook] = {}
         for runbook in ordered:
@@ -161,9 +162,11 @@ class RunbookLibrary:
         }
 
     def __iter__(self) -> Iterator[Runbook]:
+        """The runbooks in ID order."""
         return iter(self._by_id.values())
 
     def __len__(self) -> int:
+        """How many runbooks the library holds."""
         return len(self._by_id)
 
     def get(self, runbook_id: str) -> Optional[Runbook]:

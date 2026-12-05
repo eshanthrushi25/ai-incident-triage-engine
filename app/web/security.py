@@ -62,9 +62,11 @@ class SecurityHeadersMiddleware:
     """Adds `security_headers(path)` to every HTTP response, replacing any earlier value."""
 
     def __init__(self, app: ASGIApp) -> None:
+        """Wrap the ASGI app."""
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass the request on, adding the security headers to the response start."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -103,6 +105,7 @@ class BodySizeLimitMiddleware:
     def __init__(
         self, app: ASGIApp, max_bytes: int = MAX_BODY_BYTES, path_limits: Optional[Mapping[str, int]] = None
     ) -> None:
+        """Wrap the ASGI app with a default limit and optional per-path limits."""
         self.app = app
         self.max_bytes = max_bytes
         self.path_limits = dict(path_limits or {})
@@ -112,6 +115,7 @@ class BodySizeLimitMiddleware:
         return self.path_limits.get(path.rstrip("/"), self.max_bytes)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Refuse an oversized body with 413, otherwise pass the request on with a counting receive."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return

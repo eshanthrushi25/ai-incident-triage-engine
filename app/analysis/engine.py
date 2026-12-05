@@ -62,6 +62,7 @@ MAX_PROMPT_ANOMALIES = 8
 MAX_PROMPT_TRACE_LINES = 8
 TOP_RUNBOOKS = 3
 MANY_ERRORS = 25
+MAX_EVIDENCE = 6
 
 NOTHING_FOUND = "No errors, warnings or change events were found after noise filtering."
 NO_ANOMALIES_AI = "Nothing to analyse after noise filtering: no AI call was made."
@@ -183,7 +184,7 @@ def evidence_for(anomaly_ids: Sequence[str], safe: Dict[str, LogAnomaly]) -> Lis
     evidence: List[Evidence] = []
     for anomaly_id in dict.fromkeys(anomaly_ids):
         item = safe.get(anomaly_id)
-        if item is not None and len(evidence) < 6:
+        if item is not None and len(evidence) < MAX_EVIDENCE:
             evidence.append(
                 Evidence(
                     anomaly_id=item.id,
