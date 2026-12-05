@@ -278,9 +278,7 @@ def _impact_floors(report: IncidentReport, signals: Signals) -> List[Tuple[Sever
     if signals.outage:
         floors.append((Severity.SEV2, "Outage words found ({}): at least SEV2.".format(_quote(signals.outage))))
         if signals.widespread:
-            floors.append(
-                (Severity.SEV1, "The outage looks widespread ({}): SEV1.".format(_quote(signals.widespread)))
-            )
+            floors.append((Severity.SEV1, "The outage looks widespread ({}): SEV1.".format(_quote(signals.widespread))))
     if signals.data_loss:
         floors.append(
             (
@@ -354,9 +352,7 @@ def decide_escalation(
     urgent = severity.level <= Severity.SEV2.level
     is_security = category is Category.SECURITY
     page = urgent
-    notify = severity is Severity.SEV1 or (
-        severity is Severity.SEV2 and (tier == catalog.TIER_1 or is_security)
-    )
+    notify = severity is Severity.SEV1 or (severity is Severity.SEV2 and (tier == catalog.TIER_1 or is_security))
     status_page = urgent and environment is Environment.PRODUCTION and not is_security
 
     reasons = [
@@ -491,16 +487,12 @@ def triage(
     page, notify, status_page, escalation_reasons = decide_escalation(
         severity, category, service.tier, report.environment
     )
-    actions, action_reasons = plan_first_actions(
-        severity, category, report.recent_deploy, notify, status_page
-    )
+    actions, action_reasons = plan_first_actions(severity, category, report.recent_deploy, notify, status_page)
     confidence, confidence_reason = score_confidence(match, signals, service, report)
 
     review_reasons: List[str] = []
     if confidence < LOW_CONFIDENCE:
-        review_reasons.append(
-            "Confidence is below {:.2f}: a human should check this triage.".format(LOW_CONFIDENCE)
-        )
+        review_reasons.append("Confidence is below {:.2f}: a human should check this triage.".format(LOW_CONFIDENCE))
     if category is Category.SECURITY:
         review_reasons.append("Security incidents always get a human check.")
     elif ai_category is Category.SECURITY:

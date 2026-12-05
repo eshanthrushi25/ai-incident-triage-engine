@@ -1,4 +1,4 @@
-# Lint and test on every push to main and every pull request.
+# Lint, format-check, type-check and test on every push to main and every pull request.
 # Python 3.9 is the oldest version the code supports; 3.12 is what the Cloud Run image runs.
 name: CI
 
@@ -31,6 +31,8 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: Format
+        run: ruff format --check .
       - name: Type check
         # Only on 3.9: newer FastAPI and Starlette (3.11+) change their type hints between releases.
         if: matrix.python-version == '3.9'

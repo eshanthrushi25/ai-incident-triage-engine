@@ -92,7 +92,7 @@ def _flag_value(match: Match[str]) -> Optional[str]:
 
 def _ipv4(match: Match[str]) -> Optional[str]:
     """Redact IPv4 addresses, but not version strings like 'version 1.2.3.4'."""
-    before = match.string[max(0, match.start() - 8): match.start()].lower()
+    before = match.string[max(0, match.start() - 8) : match.start()].lower()
     return None if before.endswith("version ") else "[REDACTED_IP]"
 
 
@@ -230,7 +230,9 @@ RULES: Tuple[Rule, ...] = (
     ),
     Rule(
         "IP address",
-        re.compile(r"(?<![\d.vV])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\.?\d)"),
+        re.compile(
+            r"(?<![\d.vV])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\.?\d)"
+        ),
         _ipv4,
     ),
     Rule(

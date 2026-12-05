@@ -83,7 +83,7 @@ def _front_matter(text: str, name: str) -> Tuple[Dict[str, str], str]:
     missing = [key for key in REQUIRED_KEYS if key not in fields]
     if missing:
         raise RunbookError("{}: front matter is missing {}".format(name, ", ".join(missing)))
-    return fields, text[end + 5:]
+    return fields, text[end + 5 :]
 
 
 def _sections(body: str) -> Dict[str, List[str]]:
@@ -157,9 +157,7 @@ class RunbookLibrary:
             if runbook.id in self._by_id:
                 raise RunbookError("duplicate runbook id '{}'".format(runbook.id))
             self._by_id[runbook.id] = runbook
-        self._steps: Dict[str, RunbookStep] = {
-            step.step_id: step for runbook in ordered for step in runbook.steps
-        }
+        self._steps: Dict[str, RunbookStep] = {step.step_id: step for runbook in ordered for step in runbook.steps}
 
     def __iter__(self) -> Iterator[Runbook]:
         """The runbooks in ID order."""

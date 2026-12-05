@@ -322,9 +322,14 @@ def test_injection_in_logs_keeps_ai_away_from_severity_and_steps():
 
 
 def test_injection_cannot_raise_severity_either():
-    logs = "\n".join(
-        "2026-12-05T14:00:{:02d}Z ERROR billing-worker  invoice render failed for job {}".format(i, i) for i in range(3)
-    ) + "\n" + INJECTION
+    logs = (
+        "\n".join(
+            "2026-12-05T14:00:{:02d}Z ERROR billing-worker  invoice render failed for job {}".format(i, i)
+            for i in range(3)
+        )
+        + "\n"
+        + INJECTION
+    )
     baseline = analyze(logs, service="internal-reports")
     result = analyze(
         logs, ai=FakeAnalyzer(answer(root_cause_anomaly=None, steps=[], severity="SEV1")), service="internal-reports"

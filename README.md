@@ -41,7 +41,7 @@ An on-call engineer pastes the logs from an outage. The engine filters out the n
 | API | `app/main.py` | `POST /analyze`, `GET /runbooks`, `GET /runbooks/{id}`, `GET /schema/incident-analysis.json` |
 | Page for humans | `app/static/` | Accessible page: paste logs or load the sample, read the report |
 | Tests | `tests/test_analysis.py`, `tests/test_analyze_api.py` and 14 more | 506 tests, no real network |
-| Lint, types and CI | `pyproject.toml`, `.github/workflows/ci.yml` | ruff (pyflakes, pycodestyle, import order, bugbear, bandit security rules, docstrings, complexity at most 10, no magic numbers); `mypy --strict` on the app; GitHub Actions runs lint, types and tests on Python 3.9 and 3.12 |
+| Lint, types and CI | `pyproject.toml`, `.github/workflows/ci.yml` | ruff (pyflakes, pycodestyle, import order, bugbear, bandit security rules, docstrings, complexity at most 10, no magic numbers); one `ruff format` style; `mypy --strict` on the app; GitHub Actions runs lint, format, types and tests on Python 3.9 and 3.12 |
 
 ## The three evaluation-focus items
 
@@ -245,11 +245,12 @@ The page at `/` (`app/static/`):
 
 ```bash
 .venv/bin/ruff check .
+.venv/bin/ruff format --check .
 .venv/bin/mypy
 .venv/bin/pytest
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these on every push and pull request, on Python 3.9 (the oldest supported) and 3.12 (what the Cloud Run image runs); mypy runs on the 3.9 job. Lint and type settings live in `pyproject.toml`: pyflakes, pycodestyle, import order, bugbear, simplify, the bandit security checks, a docstring on every public function, cyclomatic complexity at most 10, named constants instead of magic numbers, and `mypy --strict` for `app/`.
+GitHub Actions (`.github/workflows/ci.yml`) runs these on every push and pull request, on Python 3.9 (the oldest supported) and 3.12 (what the Cloud Run image runs); mypy runs on the 3.9 job. Lint and type settings live in `pyproject.toml`: pyflakes, pycodestyle, import order, bugbear, simplify, the bandit security checks, a docstring on every public function, cyclomatic complexity at most 10, named constants instead of magic numbers, one `ruff format` style, and `mypy --strict` for `app/`.
 
 **506 tests pass** in under 2 seconds (checked 2026-12-05). No test touches the real network: Gemini is tested through `httpx.MockTransport`, and the pipeline and API tests use fake AI clients and a fake clock, so nothing sleeps.
 

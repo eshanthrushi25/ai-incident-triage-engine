@@ -280,11 +280,11 @@ def strip_prefix(line: str) -> str:
     text = line
     stamp = _TIMESTAMP.match(text) or _KLOG.match(text)
     if stamp:
-        text = text[stamp.end():]
+        text = text[stamp.end() :]
     text = _LEADING_JUNK.sub("", text)
     level = _LEVEL_AT_START.match(text)
     if level:
-        text = text[level.end():]
+        text = text[level.end() :]
     return _LEADING_JUNK.sub("", text) or line.strip()
 
 
@@ -302,7 +302,7 @@ def find_exception(first: str, extra: Sequence[str]) -> Tuple[Optional[str], Opt
     chosen = caused_by or last
     if chosen:
         name, text = chosen
-        return name, _shorten(text[len("Caused by: "):] if text.startswith("Caused by: ") else text)
+        return name, _shorten(text[len("Caused by: ") :] if text.startswith("Caused by: ") else text)
     for line in (first, *extra):
         panic = _PANIC.match(line.strip())
         if panic:

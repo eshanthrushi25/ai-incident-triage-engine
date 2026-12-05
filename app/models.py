@@ -95,16 +95,10 @@ class IncidentReport(BaseModel):
         max_length=5000,
         description="What is happening: alert text, user complaint or log snippet.",
     )
-    service: Optional[str] = Field(
-        None, max_length=100, description="Affected service, e.g. 'payments'."
-    )
+    service: Optional[str] = Field(None, max_length=100, description="Affected service, e.g. 'payments'.")
     environment: Environment = Environment.PRODUCTION
-    users_affected: Optional[int] = Field(
-        None, ge=0, le=10_000_000_000, description="Rough number of affected users."
-    )
-    recent_deploy: bool = Field(
-        False, description="True if a deploy or config change went out shortly before."
-    )
+    users_affected: Optional[int] = Field(None, ge=0, le=10_000_000_000, description="Rough number of affected users.")
+    recent_deploy: bool = Field(False, description="True if a deploy or config change went out shortly before.")
     reporter_role: ReporterRole = ReporterRole.ENGINEER
 
     @field_validator("service")
@@ -122,15 +116,11 @@ class TriageResult(BaseModel):
     severity: Severity
     category: Category
     owning_team: str = Field(..., min_length=1, max_length=100)
-    first_actions: List[str] = Field(
-        ..., min_length=1, max_length=10, description="Do these in order."
-    )
+    first_actions: List[str] = Field(..., min_length=1, max_length=10, description="Do these in order.")
     page_oncall: bool
     notify_stakeholders: bool
     update_status_page: bool
-    reasons: List[str] = Field(
-        ..., min_length=1, description="Why each decision was made, in plain English."
-    )
+    reasons: List[str] = Field(..., min_length=1, description="Why each decision was made, in plain English.")
     confidence: float = Field(..., ge=0.0, le=1.0)
     needs_human_review: bool
     source: TriageSource = TriageSource.RULES

@@ -174,7 +174,7 @@ def test_ai_actions_are_appended_marked_and_deduplicated():
     )
     result = triage_incident(report(**SEARCH_SLOW), ai)
     assert result.first_actions[: len(rules_actions)] == rules_actions
-    assert result.first_actions[len(rules_actions):] == [AI_ACTION_PREFIX + "Check the search index size."]
+    assert result.first_actions[len(rules_actions) :] == [AI_ACTION_PREFIX + "Check the search index size."]
     assert any("Added 1 first action suggested by the AI" in r for r in result.reasons)
     assert result.reasons[-1] == "AI summary: Short AI summary."
 

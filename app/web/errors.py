@@ -17,9 +17,7 @@ from app.models import IncidentReport
 from app.web.security import security_headers
 
 KNOWN_NAMES = (
-    frozenset(IncidentReport.model_fields)
-    | frozenset(LogAnalysisRequest.model_fields)
-    | {"body", "path", "runbook_id"}
+    frozenset(IncidentReport.model_fields) | frozenset(LogAnalysisRequest.model_fields) | {"body", "path", "runbook_id"}
 )
 UNKNOWN_FIELD = "(unknown field)"
 INTERNAL_ERROR = "Internal server error."

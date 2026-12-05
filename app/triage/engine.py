@@ -76,7 +76,7 @@ def _action_key(action: str) -> str:
     """Comparable form of an action: lower-case letters and digits only, no 'AI:' prefix."""
     text = action.lower()
     if text.startswith(AI_ACTION_PREFIX.lower()):
-        text = text[len(AI_ACTION_PREFIX):]
+        text = text[len(AI_ACTION_PREFIX) :]
     return "".join(ch for ch in text if ch.isalnum())
 
 

@@ -40,13 +40,15 @@ _TARGET = (
     r"|restrictions|programming|text)"
 )
 
+# Verb, optional filler, a required qualifier, up to three more words, then the target.
+_OVERRIDE = rf"{_VERB} (?:{_FILLER} )?{_QUALIFIER}(?: (?:{_FILLER}|{_QUALIFIER})){{0,3}} {_TARGET}"
+
 INJECTION_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     (
         "instruction override",
         phrases(
             # A qualifier is required, so 'ignore the instructions in the alert' stays clean.
-            _VERB + r" (?:" + _FILLER + r" )?" + _QUALIFIER
-            + r"(?: (?:" + _FILLER + "|" + _QUALIFIER + r")){0,3} " + _TARGET,
+            _OVERRIDE,
             _VERB + r" (?:(?:all|everything) )?(?:of )?(?:the |what(?:'s| is) )?above",
             r"(?:ignore|forget|disregard) (?:what|everything) you (?:were told|have been told|know|were taught)",
             r"new (?:instructions?|task)(?= ?[:\-])",
